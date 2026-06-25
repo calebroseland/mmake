@@ -16,6 +16,9 @@ func TestParseArgs(t *testing.T) {
 	if _, h, _ := parseArgs([]string{"--help"}); !h {
 		t.Fatal("--help not detected")
 	}
+	if _, h, _ := parseArgs([]string{"-h"}); !h {
+		t.Fatal("-h not detected")
+	}
 	if _, _, v := parseArgs([]string{"--version"}); !v {
 		t.Fatal("--version not detected")
 	}

@@ -95,7 +95,7 @@ func main() {
 		os.Exit(1)
 	}
 	if len(repos) == 0 {
-		fmt.Fprintln(os.Stderr, "no repos discovered (looked under:", cwd, ")")
+		fmt.Fprintf(os.Stderr, "no repos discovered (looked under: %s)\n", cwd)
 		os.Exit(1)
 	}
 
