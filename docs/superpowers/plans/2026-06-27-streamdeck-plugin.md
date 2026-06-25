@@ -15,7 +15,7 @@
 - **Prerequisite: Phase 2 is implemented and runnable** (`mmake` writes `~/.config/mmake/listener.json` and serves `/v1/*`). The plugin is inert without it. Verify by running `mmake` and `curl`ing `/v1/ping` before integration testing.
 - Plugin lives in `streamdeck-plugin/` inside `/Users/calebroseland/Sources/github-mattermost/mmake`. The Go toolchain must remain unaffected (no `.go` files here; add Node artifacts to `.gitignore`).
 - Plugin UUID: `com.calebroseland.mmake`; action UUIDs `com.calebroseland.mmake.{run,stop,dismiss}`. The built bundle dir is `com.calebroseland.mmake.sdPlugin/`.
-- Manifest: `SDKVersion` 2, `Software.MinimumVersion` `"6.6"`, `Nodejs.Version` `"20"`. (Verified June 2026: SDK 2.0.0, CLI `@elgato/cli`, Node 24 for dev — https://docs.elgato.com/streamdeck/sdk/introduction/getting-started/ , https://docs.elgato.com/streamdeck/sdk/references/manifest/ .)
+- Manifest (CORRECTED from the actual scaffolded template in Task 1 — the planner's "SDKVersion 2 / 6.6 / Node 20" was stale): `SDKVersion` **3**, `Software.MinimumVersion` **`"7.1"`**, `Nodejs.Version` **`"24"`**, OS `MinimumVersion` mac `"12"` / windows `"10"`. The npm lib `@elgato/streamdeck` resolves to `2.1.0` (a different version scheme from the manifest `SDKVersion`). Do NOT downgrade these to the stale values; the template is authoritative.
 - The plugin **never** spawns Make/npm/tmux and never starts `mmake`; it only calls the listener.
 - The plugin **never writes** `config.json`; it only reads favorites.
 - Config-dir resolution must mirror the Go side exactly: `$XDG_CONFIG_HOME/mmake` if set, else `~/.config/mmake` (and on Windows match wherever Phase 2 writes — confirm with Phase 2's `config.Dir()` before assuming; if Phase 2 is POSIX-only for now, document Windows as unsupported in v1).
@@ -400,7 +400,7 @@ Context: phase 3 plugin, task 7."
 - Modify: `com.calebroseland.mmake.sdPlugin/manifest.json`
 - Create: `imgs/` icons (plugin marketplace icon, per-action idle/running/present icons; provide simple placeholder SVG→PNG if final art isn't ready, sized per Elgato spec: 20x20@2x action list icons, 72x72@2x key images, 28x28 category).
 
-- [ ] **Step 1:** Replace the manifest `Actions` with the three actions exactly as in spec §8 (UUIDs, `Controllers: ["Keypad"]`, `States` with idle/running images, `PropertyInspectorPath: "ui/inspector.html"`, `Tooltip`s). Set top-level `SDKVersion: 2`, `Software.MinimumVersion: "6.6"`, `Nodejs.Version: "20"`, `CodePath: "bin/plugin.js"`, `OS` for mac (and windows if supported), `Version: "1.0.0.0"`.
+- [ ] **Step 1:** Replace the manifest `Actions` with the three actions (UUIDs `com.calebroseland.mmake.{run,stop,dismiss}`, `Controllers: ["Keypad"]`, `States` with idle/running images, `PropertyInspectorPath: "ui/inspector.html"`, `Tooltip`s). KEEP the scaffolded top-level values from Task 1: `SDKVersion: 3`, `Software.MinimumVersion: "7.1"`, `Nodejs.Version: "24"`, `CodePath: "bin/plugin.js"`, OS mac `"12"` (+ windows `"10"` if supported), and a `Version` (`"1.0.0.0"`). Do NOT change SDKVersion/MinimumVersion/Nodejs to older values.
 
 - [ ] **Step 2:** Add the icon assets referenced by the manifest and `visual.ts`. Validate paths exist (Stream Deck fails silently on missing images).
 
