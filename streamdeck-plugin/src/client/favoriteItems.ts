@@ -19,7 +19,7 @@ export type FavoriteItemsDeps = {
   fetchLive?: () => Promise<FavoriteDTO[]>;
 };
 
-async function defaultFetchLive(): Promise<FavoriteDTO[]> {
+export async function defaultFetchLive(): Promise<FavoriteDTO[]> {
   try {
     const handshake = await readHandshake();
     if (!handshake) return [];
@@ -28,7 +28,8 @@ async function defaultFetchLive(): Promise<FavoriteDTO[]> {
       signal: AbortSignal.timeout(3000),
     });
     if (!res.ok) return [];
-    return (await res.json()) as FavoriteDTO[];
+    const body = (await res.json()) as { favorites?: FavoriteDTO[] };
+    return body.favorites ?? [];
   } catch {
     return [];
   }

@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { buildFavoriteItems, type FavoriteDTO } from "./favoriteItems.js";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { buildFavoriteItems, defaultFetchLive, type FavoriteDTO } from "./favoriteItems.js";
 import type { Favorite } from "./favorites.js";
 
 const makeFav = (repo: string, target: string): Favorite => ({
@@ -10,6 +10,72 @@ const makeFav = (repo: string, target: string): Favorite => ({
   target,
   isNpm: false,
   label: `${repo} › ${target}`,
+});
+
+// Mock readHandshake so defaultFetchLive can reach fetch
+vi.mock("./handshake.js", () => ({
+  readHandshake: async () => ({ url: "http://localhost:8765", token: "test-token" }),
+}));
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("defaultFetchLive — wire-shape parsing", () => {
+  it("unwraps {favorites:[...]} response (real wire format)", async () => {
+    const wireResponse = {
+      favorites: [{ cellId: "server:run-server", description: "Run it", resolves: true }],
+    };
+    vi.stubGlobal("fetch", async () => ({
+      ok: true,
+      json: async () => wireResponse,
+    }));
+
+    const result = await defaultFetchLive();
+    expect(result).toHaveLength(1);
+    expect(result[0]).toEqual({ cellId: "server:run-server", description: "Run it", resolves: true });
+  });
+
+  it("degrades gracefully when response is a bare array (wrong shape)", async () => {
+    // Wrong shape: bare array instead of {favorites:[...]}
+    vi.stubGlobal("fetch", async () => ({
+      ok: true,
+      json: async () => [{ cellId: "server:run-server" }],
+    }));
+
+    // Should return [] (bare array has no .favorites property)
+    const result = await defaultFetchLive();
+    expect(result).toEqual([]);
+  });
+
+  it("degrades gracefully when response is {} (missing favorites key)", async () => {
+    vi.stubGlobal("fetch", async () => ({
+      ok: true,
+      json: async () => ({}),
+    }));
+
+    const result = await defaultFetchLive();
+    expect(result).toEqual([]);
+  });
+
+  it("live enrichment works end-to-end with real wire shape via defaultFetchLive", async () => {
+    const wireResponse = {
+      favorites: [{ cellId: "server:run-server", description: "Run it", resolves: true }],
+    };
+    vi.stubGlobal("fetch", async () => ({
+      ok: true,
+      json: async () => wireResponse,
+    }));
+
+    const offline: Favorite[] = [makeFav("server", "run-server")];
+    const items = await buildFavoriteItems({
+      readFavs: async () => offline,
+      // No fetchLive injected — uses defaultFetchLive with the stubbed global fetch
+    });
+
+    expect(items[0]?.label).toBe("server › run-server — Run it");
+    expect(items[0]?.disabled).toBeUndefined();
+  });
 });
 
 describe("buildFavoriteItems", () => {
