@@ -108,9 +108,7 @@ func main() {
 
 	lis := listener.New(mgr, repos, cfg)
 	lis.SetVersion(version)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	if info, err := lis.Start(ctx); err != nil {
+	if info, err := lis.Start(context.Background()); err != nil {
 		fmt.Fprintf(os.Stderr, "warning: listener disabled: %v\n", err)
 	} else {
 		fmt.Fprintf(os.Stderr, "listener: %s (token in %s/listener.json)\n", info.URL, config.Dir())

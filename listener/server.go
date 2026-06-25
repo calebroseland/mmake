@@ -56,7 +56,10 @@ func (l *Listener) Start(ctx context.Context) (HandshakeInfo, error) {
 		return HandshakeInfo{}, err
 	}
 
-	srv := &http.Server{Handler: l.handler()}
+	srv := &http.Server{
+		Handler:           l.handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
 	l.srv = srv
 
 	go func() {
