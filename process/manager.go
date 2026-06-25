@@ -86,17 +86,13 @@ func (m *Manager) Subscribe(buf int) (<-chan StateChange, func()) {
 	return ch, cancel
 }
 
-// emit fans out a StateChange to all current subscribers non-blocking;
-// a subscriber with a full buffer silently drops the event.
-// Must NOT be called while holding m.mu (it takes RLock internally).
+// emit fans out non-blocking under RLock so a concurrent cancel() (which
+// closes channels only after acquiring the write lock) can never close a
+// channel mid-send. Full/slow subscribers drop the event via the default.
 func (m *Manager) emit(sc StateChange) {
 	m.mu.RLock()
-	subs := make([]chan StateChange, 0, len(m.subscribers))
+	defer m.mu.RUnlock()
 	for _, c := range m.subscribers {
-		subs = append(subs, c)
-	}
-	m.mu.RUnlock()
-	for _, c := range subs {
 		select {
 		case c <- sc:
 		default:

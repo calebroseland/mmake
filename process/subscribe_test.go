@@ -1,6 +1,7 @@
 package process
 
 import (
+	"sync"
 	"testing"
 	"time"
 
@@ -56,4 +57,58 @@ func TestCancelUnsubscribes(t *testing.T) {
 	case <-time.After(200 * time.Millisecond):
 		// acceptable: no delivery after cancel
 	}
+}
+
+// TestEmitCancelRaceNoPanic exercises the race between emit (sending on
+// subscriber channels) and cancel (closing subscriber channels).  Under the
+// old snapshot-then-send-outside-lock implementation this panics with
+// "send on closed channel"; under the fixed RLock-held implementation it
+// completes cleanly.  Run with -race to confirm no data races either.
+func TestEmitCancelRaceNoPanic(t *testing.T) {
+	const (
+		numSubscribers  = 50
+		emittersCount   = 4
+		emitsPerEmitter = 2000
+	)
+
+	m := NewManager(nil)
+
+	var wg sync.WaitGroup
+
+	// Spawn subscribers; each drains its channel for a bit then cancels.
+	for i := 0; i < numSubscribers; i++ {
+		ch, cancel := m.Subscribe(4)
+		wg.Add(1)
+		go func(ch <-chan StateChange, cancel func()) {
+			defer wg.Done()
+			defer cancel()
+			// Drain until the channel is closed or we've read a few events.
+			read := 0
+			for read < 3 {
+				select {
+				case _, ok := <-ch:
+					if !ok {
+						return
+					}
+					read++
+				case <-time.After(100 * time.Millisecond):
+					return
+				}
+			}
+		}(ch, cancel)
+	}
+
+	// Spawn emitters hammering emit in a tight loop.
+	for i := 0; i < emittersCount; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < emitsPerEmitter; j++ {
+				m.emit(StateChange{ProcessID: "stress:run", State: model.ProcessRunning})
+			}
+		}()
+	}
+
+	wg.Wait()
+	// Reaching here without panic is the pass condition.
 }
