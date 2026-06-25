@@ -40,7 +40,7 @@ func Resolve(cfg config.Config, opts Options) Env {
 		// Fall through to generic if no mm root found, but warn.
 		e := genericEnv(cfg, opts)
 		e.Warnings = append(e.Warnings,
-			"preset \"mattermost\" requested but no server/+webapp/ root found; using default scan")
+			"preset \"mattermost\" requested but no server/ and webapp/ root found; using default scan")
 		return e
 	}
 	if preset != "" {
@@ -99,7 +99,7 @@ func genericEnv(cfg config.Config, opts Options) Env {
 		base = filepath.Dir(paths[0])
 	}
 
-	rootsCopy := roots
+	rootsCopy := append([]discovery.ScanRoot(nil), roots...)
 	return Env{
 		Base: base,
 		Rescan: func(depth int) ([]model.Repo, error) {
@@ -107,6 +107,8 @@ func genericEnv(cfg config.Config, opts Options) Env {
 			if err != nil {
 				return nil, err
 			}
+			// Multi-root conflicts are dropped here; the resolver already keeps
+			// the first-hit repo. Surfacing them is deferred (see plan).
 			kept, _ := discovery.ResolveNameConflicts(repos)
 			return kept, nil
 		},
