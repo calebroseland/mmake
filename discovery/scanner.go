@@ -1,6 +1,7 @@
 package discovery
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -432,6 +433,25 @@ func inferRepoKind(dir, mmRoot string) model.RepoKind {
 		parent = filepath.Dir(parent)
 	}
 	return model.RepoKindSibling
+}
+
+// ResolveNameConflicts enforces first-hit resolution across discovered repos:
+// when two repos share a display name (and thus collide on cellIDs), the first
+// occurrence is kept, later ones are dropped, and a warning is returned naming
+// the kept and discarded paths.
+func ResolveNameConflicts(repos []model.Repo) (kept []model.Repo, warnings []string) {
+	seen := make(map[string]string) // name -> winning path
+	for _, r := range repos {
+		if winPath, ok := seen[r.Name]; ok {
+			warnings = append(warnings, fmt.Sprintf(
+				"duplicate repo name %q: keeping %s, ignoring %s",
+				r.Name, winPath, r.Path))
+			continue
+		}
+		seen[r.Name] = r.Path
+		kept = append(kept, r)
+	}
+	return kept, warnings
 }
 
 func fileExists(path string) bool {
