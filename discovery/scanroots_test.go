@@ -50,7 +50,9 @@ func TestScanRootsFindsMakeAndNpm(t *testing.T) {
 func TestScanRootsSkipsEmptyDirs(t *testing.T) {
 	dir := t.TempDir()
 	empty := filepath.Join(dir, "empty")
-	os.MkdirAll(empty, 0o755)
+	if err := os.MkdirAll(empty, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	repos, err := ScanRoots([]ScanRoot{{Path: empty, Kind: model.RepoKindSibling}}, 0)
 	if err != nil {
 		t.Fatal(err)

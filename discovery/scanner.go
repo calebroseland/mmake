@@ -500,12 +500,12 @@ func ScanRoots(roots []ScanRoot, subPkgDepth int) ([]model.Repo, error) {
 		if seenPaths[abs] {
 			continue
 		}
+		seenPaths[abs] = true
 		repo, ok := scanRepoDir(abs, filepath.Base(abs), root.Kind)
 		if !ok {
 			// Root itself has no targets, but sub-packages still might.
 			repo = model.Repo{Name: filepath.Base(abs), Path: abs, Kind: root.Kind}
 		} else {
-			seenPaths[abs] = true
 			result = append(result, repo)
 		}
 		subs := discoverSubPackages(repo, subPkgDepth)
