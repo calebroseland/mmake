@@ -218,6 +218,59 @@ describe("MmakeService", () => {
     expect(applyVisual).toHaveBeenCalledWith("exited");
   });
 
+  it("backoff resets to initial after full teardown (remove-all then re-register)", async () => {
+    vi.useFakeTimers();
+
+    const streams: FakeEventStream[] = [];
+    const makeStream = () => {
+      const s = new FakeEventStream();
+      streams.push(s);
+      return s as any;
+    };
+
+    const svc = new MmakeService({
+      client: makeAvailableClient() as any,
+      makeStream,
+    });
+
+    // Phase 1: register, open stream, simulate multiple closes to grow backoff.
+    svc.register("repo:build", makeInstance("ctx-1"));
+    await vi.advanceTimersByTimeAsync(0); // flush microtasks
+
+    expect(streams).toHaveLength(1);
+
+    // First close: schedules reconnect at 500ms, backoff grows to 1000ms.
+    streams[0].simulateClose();
+    // Advance past 500ms so reconnect fires and a new stream opens.
+    await vi.advanceTimersByTimeAsync(600);
+    expect(streams).toHaveLength(2);
+
+    // Second close: backoff is now 1000ms, grows to 2000ms after scheduling.
+    streams[1].simulateClose();
+    // Do NOT advance timers here — we want the pending 1000ms reconnect to be cancelled.
+
+    // Phase 2: unregister all — teardown should cancel the pending reconnect AND reset backoffMs.
+    svc.unregister("repo:build", "ctx-1");
+
+    // Phase 3: re-register fresh.
+    svc.register("repo:build", makeInstance("ctx-2"));
+    await vi.advanceTimersByTimeAsync(0); // flush microtasks — opens stream[2]
+
+    expect(streams).toHaveLength(3);
+
+    // Simulate close again; the next reconnect should fire at ~500ms (initial backoff), not 2000ms.
+    streams[2].simulateClose();
+
+    // Advance just under 500ms — reconnect should NOT have fired yet.
+    await vi.advanceTimersByTimeAsync(400);
+    expect(streams).toHaveLength(3);
+
+    // Advance past 500ms — reconnect fires and opens stream[3].
+    await vi.advanceTimersByTimeAsync(200);
+    expect(streams).toHaveLength(4);
+    expect(streams[3].startCalls).toHaveLength(1);
+  });
+
   it("SSE close marks all unavailable and reconnects after backoff", async () => {
     vi.useFakeTimers();
 

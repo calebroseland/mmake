@@ -52,6 +52,7 @@ export class MmakeService {
       this.cancelReconnect();
       this.closeStream();
       this.lastAvailable = null;
+      this.backoffMs = BACKOFF_INITIAL_MS;
     }
   }
 
