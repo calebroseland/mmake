@@ -32,6 +32,9 @@ type Config struct {
 // configDir returns ~/.config/mmake (or $XDG_CONFIG_HOME/mmake).
 func configDir() string { return resolveConfigDir("mmake") }
 
+// Dir returns the mmake config directory (mirrors where config.json lives).
+func Dir() string { return configDir() }
+
 // oldConfigDir returns the legacy ~/.config/devdash path for migration reads.
 func oldConfigDir() string { return resolveConfigDir("devdash") }
 

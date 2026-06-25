@@ -5,6 +5,7 @@ package listener
 
 import (
 	"errors"
+	"net/http"
 	"strings"
 
 	"github.com/calebroseland/mmake/config"
@@ -27,6 +28,7 @@ type Listener struct {
 	cfg     config.Config
 	token   string
 	version string
+	srv     *http.Server
 }
 
 // New constructs a Listener, building a repoName → *model.Repo index.
