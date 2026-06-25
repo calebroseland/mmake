@@ -46,8 +46,8 @@ type App struct {
 	// UI state
 	focus    FocusArea
 	showHelp bool
-	width         int
-	height        int
+	width    int
+	height   int
 
 	// Favorites
 	favorites map[string]bool   // cellID → true (for grid rendering)
@@ -88,7 +88,7 @@ type App struct {
 	// Discovery
 	base        string                                // favorites relative-path anchor
 	rescan      func(depth int) ([]model.Repo, error) // re-discovery closure
-	subPkgDepth int                                    // sub-package scan depth (1-4, default 2)
+	subPkgDepth int                                   // sub-package scan depth (1-4, default 2)
 
 }
 
@@ -117,20 +117,20 @@ func NewApp(repos []model.Repo, mgr *process.Manager, base string, rescan func(d
 	}
 
 	app := &App{
-		repos:           repos,
-		procMgr:         mgr,
-		keys:            DefaultKeyMap(),
-		gridCells:       cells,
-		hScrolls:        make([]int, len(repos)),
-		base:   base,
-		rescan: rescan,
-		subPkgDepth:     cfg.Depth,
-		favorites:        cfg.FavoritesMap(),
-		favPaths:         favPaths,
+		repos:             repos,
+		procMgr:           mgr,
+		keys:              DefaultKeyMap(),
+		gridCells:         cells,
+		hScrolls:          make([]int, len(repos)),
+		base:              base,
+		rescan:            rescan,
+		subPkgDepth:       cfg.Depth,
+		favorites:         cfg.FavoritesMap(),
+		favPaths:          favPaths,
 		showOnlyFavorites: cfg.FavsOnly,
-		gridSearchInput:  si,
-		gridSearching:    false,
-		logPanel:         NewLogPanel(),
+		gridSearchInput:   si,
+		gridSearching:     false,
+		logPanel:          NewLogPanel(),
 	}
 
 	// If favs-only was persisted, rescan with targeted paths instead of depth
@@ -1877,43 +1877,43 @@ func (a *App) renderHelp() string {
 		Padding(1, 2).
 		Width(60).
 		Render(strings.Join([]string{
-		"DevDash Help — Mattermost (MM) Dev Dashboard",
-		"",
-		"Navigation:",
-		"  j or k     Move between repos",
-		"  h or l     Move between targets",
-		"  Enter      Execute target (or shell on repo name)",
-		"  Dbl-Click  Click any target to run it",
-		"  Space      Focus log panel on target",
-		"  f or /     Search targets",
-		"  d          Dry-run: edit command before running",
-		"  Ctrl+d     Cycle sub-package scan depth (0-4)",
-		"  F          Toggle favorite",
-		"  Ctrl+f     Toggle favorites-only view",
-		"",
-		"Process Control:",
-		"  s          Stop focused process",
-		"  r          Run target or restart process",
-		"  x          Dismiss: stop + remove + close panel",
-		"  Ctrl+x     Stop all processes",
-		"",
-		"Log Panel:",
-		"  L          Toggle log panel",
-		"  Tab        Cycle to next process log",
-		"  Shift+Tab  Cycle to prev or back to grid",
-		"  i          Run target + enter input mode (tmux)",
-		"  1-9        Switch log tab by number",
-		"  /          Search log output (fzf-style filter)",
-		"  l          Cycle log level (ALL→DEBUG→INFO→WARN→ERROR)",
-		"  g or G     Jump to top or bottom",
-		"  Esc×2      Exit input mode",
-		"  Esc        Close log panel",
-		"",
-		"Other:",
-		"  Ctrl+r     Re-scan repos",
-		"  ? or F1    This help",
-		"  q          Quit",
-	}, "\n"))
+			"DevDash Help — Mattermost (MM) Dev Dashboard",
+			"",
+			"Navigation:",
+			"  j or k     Move between repos",
+			"  h or l     Move between targets",
+			"  Enter      Execute target (or shell on repo name)",
+			"  Dbl-Click  Click any target to run it",
+			"  Space      Focus log panel on target",
+			"  f or /     Search targets",
+			"  d          Dry-run: edit command before running",
+			"  Ctrl+d     Cycle sub-package scan depth (0-4)",
+			"  F          Toggle favorite",
+			"  Ctrl+f     Toggle favorites-only view",
+			"",
+			"Process Control:",
+			"  s          Stop focused process",
+			"  r          Run target or restart process",
+			"  x          Dismiss: stop + remove + close panel",
+			"  Ctrl+x     Stop all processes",
+			"",
+			"Log Panel:",
+			"  L          Toggle log panel",
+			"  Tab        Cycle to next process log",
+			"  Shift+Tab  Cycle to prev or back to grid",
+			"  i          Run target + enter input mode (tmux)",
+			"  1-9        Switch log tab by number",
+			"  /          Search log output (fzf-style filter)",
+			"  l          Cycle log level (ALL→DEBUG→INFO→WARN→ERROR)",
+			"  g or G     Jump to top or bottom",
+			"  Esc×2      Exit input mode",
+			"  Esc        Close log panel",
+			"",
+			"Other:",
+			"  Ctrl+r     Re-scan repos",
+			"  ? or F1    This help",
+			"  q          Quit",
+		}, "\n"))
 
 	// Center it
 	return lipgloss.Place(a.width, a.height, lipgloss.Center, lipgloss.Center, help)

@@ -8,8 +8,8 @@ import (
 
 var (
 	// Colors
-	colorPrimary = lipgloss.Color("62")  // purple
-	colorWarning = lipgloss.Color("3")   // yellow
+	colorPrimary = lipgloss.Color("62") // purple
+	colorWarning = lipgloss.Color("3")  // yellow
 	colorMuted   = lipgloss.Color("241")
 
 	// Category colors for target chips (keyed by TargetCategory iota)

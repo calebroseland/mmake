@@ -12,7 +12,7 @@ import (
 var (
 	// Match lines starting with a valid target name followed by a colon.
 	// We filter out variable assignments (:=, ?=, +=) separately.
-	targetRe = regexp.MustCompile(`^([a-zA-Z][a-zA-Z0-9_.-]*)\s*:`)
+	targetRe  = regexp.MustCompile(`^([a-zA-Z][a-zA-Z0-9_.-]*)\s*:`)
 	commentRe = regexp.MustCompile(`##\s*(.+)$`)
 	// Variable assignment patterns to reject
 	varAssignRe = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*\s*[:?+]?=`)

@@ -20,9 +20,9 @@ type Options struct {
 
 // Env is the resolved scanning environment.
 type Env struct {
-	Base     string                                 // favorites relative-path anchor
-	Rescan   func(depth int) ([]model.Repo, error)  // re-discovery for the chosen mode
-	Warnings []string                               // startup warnings (e.g. unknown preset)
+	Base     string                                // favorites relative-path anchor
+	Rescan   func(depth int) ([]model.Repo, error) // re-discovery for the chosen mode
+	Warnings []string                              // startup warnings (e.g. unknown preset)
 }
 
 // Resolve applies the precedence rule: opts.Preset > cfg.Preset > opts.Roots >
