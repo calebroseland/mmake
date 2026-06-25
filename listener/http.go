@@ -32,7 +32,7 @@ func (l *Listener) handler() http.Handler {
 func (l *Listener) authMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if subtle.ConstantTimeCompare([]byte(token), []byte(l.token)) != 1 {
+		if l.token == "" || subtle.ConstantTimeCompare([]byte(token), []byte(l.token)) != 1 {
 			writeJSON(w, http.StatusUnauthorized, errBody("unauthorized", "invalid or missing bearer token"))
 			return
 		}

@@ -130,7 +130,38 @@ func TestSSESnapshotEvent(t *testing.T) {
 		}
 	}
 	cancel()
+	if err := scanner.Err(); err != nil {
+		t.Logf("sse scanner error: %v", err)
+	}
 	if !found {
 		t.Fatal("never received 'event: snapshot' line")
+	}
+}
+
+func TestEmptyServerTokenRejectsAll(t *testing.T) {
+	l := newTestListener()
+	l.token = "" // simulate unset server token
+	srv := httptest.NewServer(l.handler())
+	defer srv.Close()
+
+	// No Authorization header — must get 401
+	resp, err := http.Get(srv.URL + "/v1/ping")
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("no token: got %d want 401", resp.StatusCode)
+	}
+
+	// Empty bearer token — ConstantTimeCompare("","") == 1 without the guard,
+	// so this case specifically proves the fix works.
+	req, _ := http.NewRequest("GET", srv.URL+"/v1/ping", nil)
+	req.Header.Set("Authorization", "Bearer ")
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("empty bearer token: got %d want 401", resp.StatusCode)
 	}
 }
