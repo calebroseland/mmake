@@ -45,11 +45,11 @@ Module: `github.com/mattermost/mattermost/tools/devdash`, Go 1.24.
 ## 3. Phase 1 Design
 
 ### 3.1 Repo & module identity
-- **New repo:** `github.com/calebroseland/mmake` (personal org; transferable to the `mattermost` org later). *(Confirm exact GitHub username before creating the remote.)*
+- **New repo:** `github.com/calebroseland/mmake` (personal org; transferable to the `mattermost` org later).
 - **Module path:** `github.com/calebroseland/mmake`. All internal imports rewrite from `github.com/mattermost/mattermost/tools/devdash/*` → `github.com/calebroseland/mmake/*`.
 - **Binary name:** `mmake`.
 - **Layout:** preserve existing package structure at the repo root — `config/`, `discovery/`, `process/`, `model/`, `tui/`, `scripts/`, and `main.go`.
-- **History:** prefer `git filter-repo` (or `git subtree split`) on `tools/devdash/` so commit history and authorship carry over. **Fallback:** if history extraction is problematic, do a clean copy and credit origin (PR #35380) in the README. Either is acceptable.
+- **History:** **plain extraction** — a clean copy of `tools/devdash/` contents into the new repo as the initial commit. The README credits the origin and links [mattermost/mattermost#35380](https://github.com/mattermost/mattermost/pull/35380). No git-history rewriting.
 
 ### 3.2 Decoupling from the Mattermost monorepo (the core work)
 Replace the `server/`+`webapp/` root-finder with a generic, layered scan-root resolver:
@@ -74,7 +74,14 @@ Replace the `server/`+`webapp/` root-finder with a generic, layered scan-root re
 ### 3.4 main.go rewrite
 - Drop `findRepoRoot()` / `isMMRoot()`.
 - New flow: parse flags (`--preset`, `--depth`, `--root` repeatable, `--help`, `--version`) → load config → resolve scan roots per precedence above → `discovery.ScanRoots(...)` → tmux preflight check → launch TUI.
-- `tui.Run` signature: replace the `mmRoot string` argument with the resolved root set / a primary base path used for relative-path display of favorites. (Favorites store paths relative to a base; define the base explicitly when multiple roots exist — e.g. relative to each root, or absolute when roots diverge. Decide concretely in the plan; must round-trip with the existing `path::cellID` format.)
+- `tui.Run` signature: replace the `mmRoot string` argument with the resolved root set / a primary base path used for relative-path display of favorites (see §3.4.1).
+
+### 3.4.1 Favorites resolution across multiple roots (first-hit + warn)
+Favorites remain `"relativePath::cellID"` where `cellID` = `repoName:target`. With multiple scan roots, resolution is **first-hit**:
+- During discovery, repos are produced in root order (config `roots` order, or preset/CWD order). A favorite matches the **first discovered repo** whose `cellID` matches; the stored `relativePath` is used to disambiguate when more than one candidate shares the `cellID`.
+- The `relativePath` is stored relative to the root under which that repo was discovered (round-trips with the existing `path::cellID` format).
+- **Conflict rule:** if two discovered repos collide on the same `cellID`, the first-discovered wins; the later one is **shadowed/discarded** for favorite-matching purposes, and mmake **surfaces a warning** (stderr on startup and/or a transient TUI notice) naming the conflicting paths. No favorites are silently mis-targeted.
+- Covered by round-trip + conflict-warning tests.
 
 ### 3.5 Build, test & distribution
 - **`Makefile`:** `build`, `install` (to `~/.local/bin`), `test`, `lint`, `init-cli-tools` (port the existing tmux + mise bootstrap, `scripts/init-mise.sh`).
@@ -82,7 +89,7 @@ Replace the `server/`+`webapp/` root-finder with a generic, layered scan-root re
 - **Install paths:** `go install github.com/calebroseland/mmake@latest` and prebuilt binaries from GitHub Releases. **Homebrew tap deferred** (addable later without rework).
 - **tmux** remains a hard runtime dependency; preflight check stays.
 - **CI:** GitHub Actions workflow — build + test + lint on macOS and Linux.
-- **Tests:** port existing tests; add coverage for (a) the multi-root resolver + precedence, (b) the `~/.config/mmake` ← `~/.config/devdash` fallback, (c) the Mattermost preset root-list generation.
+- **Tests:** port existing tests; add coverage for (a) the multi-root resolver + precedence, (b) the `~/.config/mmake` ← `~/.config/devdash` fallback, (c) the Mattermost preset root-list generation, (d) favorites first-hit resolution + conflict-warning (§3.4.1).
 - **Docs:** `README.md` (install, usage, config schema, scan-root model, presets) and `LICENSE`.
 
 ### 3.6 The Phase 2 seam (verify, don't refactor)
@@ -92,7 +99,7 @@ The future listener needs headless access to `discovery` + `process.Manager` **w
 
 ## 4. Risks & Mitigations
 - **History extraction friction** → fallback to clean copy with attribution.
-- **Favorites base-path semantics across multiple roots** → resolve concretely in the implementation plan; keep `path::cellID` wire format stable; add round-trip tests.
+- **Favorites base-path semantics across multiple roots** → resolved in §3.4.1 (first-hit + shadow-and-warn); `path::cellID` wire format stays stable; round-trip + conflict tests required.
 - **Hidden TUI coupling in `process`/`discovery`** → verified during extraction; if found, document for Phase 2 rather than over-engineering now.
 - **Config migration data loss** → non-destructive (old file untouched); covered by tests.
 
