@@ -92,7 +92,7 @@ type App struct {
 
 }
 
-func NewApp(repos []model.Repo, mgr *process.Manager, base string, rescan func(depth int) ([]model.Repo, error)) *App {
+func NewApp(repos []model.Repo, mgr *process.Manager, base string, depth int, rescan func(depth int) ([]model.Repo, error)) *App {
 	// Pre-build grid cells
 	cells := make([][]GridCell, len(repos))
 	for i := range repos {
@@ -124,7 +124,7 @@ func NewApp(repos []model.Repo, mgr *process.Manager, base string, rescan func(d
 		hScrolls:          make([]int, len(repos)),
 		base:              base,
 		rescan:            rescan,
-		subPkgDepth:       cfg.Depth,
+		subPkgDepth:       depth,
 		favorites:         cfg.FavoritesMap(),
 		favPaths:          favPaths,
 		showOnlyFavorites: cfg.FavsOnly,
@@ -1153,8 +1153,13 @@ func (a *App) scanFavoritePaths() {
 		return
 	}
 
-	// ScanPaths infers repo names and kinds from the paths
-	repos, err := discovery.ScanPaths(paths, nil, a.base)
+	// Reuse names from the current full scan so favorite cellIDs round-trip;
+	// ScanPaths would otherwise re-derive names from a.base and mismatch.
+	repoNames := make(map[string]string, len(a.repos))
+	for i := range a.repos {
+		repoNames[a.repos[i].Path] = a.repos[i].Name
+	}
+	repos, err := discovery.ScanPaths(paths, repoNames, a.base)
 	if err != nil || len(repos) == 0 {
 		return
 	}
@@ -1919,8 +1924,8 @@ func (a *App) renderHelp() string {
 	return lipgloss.Place(a.width, a.height, lipgloss.Center, lipgloss.Center, help)
 }
 
-func Run(repos []model.Repo, mgr *process.Manager, base string, rescan func(depth int) ([]model.Repo, error)) error {
-	app := NewApp(repos, mgr, base, rescan)
+func Run(repos []model.Repo, mgr *process.Manager, base string, depth int, rescan func(depth int) ([]model.Repo, error)) error {
+	app := NewApp(repos, mgr, base, depth, rescan)
 
 	p := tea.NewProgram(
 		app,
