@@ -21,6 +21,11 @@
 - Config-dir resolution must mirror the Go side exactly: `$XDG_CONFIG_HOME/mmake` if set, else `~/.config/mmake` (and on Windows match wherever Phase 2 writes — confirm with Phase 2's `config.Dir()` before assuming; if Phase 2 is POSIX-only for now, document Windows as unsupported in v1).
 - The bearer token is read from `listener.json` and sent on every request (including SSE); never logged.
 - All `fetch` calls are time-bounded via `AbortController` (~3s); handlers never throw uncaught.
+- **Identifier model (verified against the shipped Phase 2 listener — overrides any inline text below that says otherwise):**
+  - **cellID** (the favorites key, also a button's `settings.cellId`): make → `"<repoName>:<target>"`; npm → `"<repoName>:npm:<target>"` (note the `npm:` infix). `repoName` is path-derived (`/`-separated, no colons); npm targets MAY contain colons (`test:unit`). Parse a cellID by splitting on the **FIRST** `:` → repoName + remainder; if remainder starts with `npm:` it is npm (target = remainder after `npm:`), else make (target = remainder). NEVER split on the last `:`.
+  - **processID** (the manager key, and `ProcessDTO.id`, and the `processId` field in SSE `state` events + `FavoriteDTO`): always `"<repoName>:<target>"`, no `npm:` infix. For npm, `processId != cellId`.
+  - **Verb requests:** ALL three verbs (`/v1/run`, `/v1/stop`, `/v1/dismiss`) take the body `{"cellId": "<cellID>"}`. There is NO `{"id":...}` body — the listener maps cellID→processID server-side. The client sends the button's cellId for run, stop, AND dismiss.
+  - **State correlation:** SSE `snapshot` (array of `ProcessDTO`, keyed by `.id` = processID) and SSE `state` events (`{processId, state, exitCode}`) are keyed by **processID**, NOT cellID. The state registry MUST be keyed by processID. A button registers under `processIdForCell(cellId)` (compute: first-colon split, drop a leading `npm:` from the remainder, rejoin `repoName + ":" + target`) so its visual updates when state arrives. The button still uses its cellId for the verb calls. (Equivalently, the plugin may read `processId` from `GET /v1/favorites`, but computing it locally works offline and is required for buttons whose favorite isn't in the live list.)
 - Conventional commits; no AI attribution; one-line context footer. Commit inside the mmake repo.
 
 ---
@@ -29,16 +34,14 @@
 
 **Files:** creates `streamdeck-plugin/` tree (manifest, `src/plugin.ts`, sample action, `package.json`, `tsconfig.json`, rollup config, `*.sdPlugin/`).
 
-- [ ] **Step 1: Install the CLI and scaffold.**
-
-```bash
-cd /Users/calebroseland/Sources/github-mattermost/mmake
-npm install -g @elgato/cli            # provides `streamdeck`
-mkdir -p streamdeck-plugin && cd streamdeck-plugin
-streamdeck create
-```
-
-In the wizard, set: Author `calebroseland`, Plugin name `mmake`, UUID `com.calebroseland.mmake`, and accept the TypeScript template. This generates `com.calebroseland.mmake.sdPlugin/manifest.json`, `src/plugin.ts`, a sample action, `package.json`, `tsconfig.json`, and a rollup config. (Ref: https://docs.elgato.com/streamdeck/sdk/introduction/getting-started/ .)
+- [ ] **Step 1: Scaffold the project.** `streamdeck create` is an INTERACTIVE wizard and cannot be driven non-interactively by an automated agent. First check whether the CLI supports non-interactive flags: `npx @elgato/cli@latest create --help` (and `npx @elgato/cli@latest --help`). If non-interactive flags exist (e.g. name/author/uuid), use them. **Otherwise scaffold manually** (deterministic, no wizard):
+  - `mkdir -p streamdeck-plugin && cd streamdeck-plugin`
+  - `npm init -y`, then `npm install @elgato/streamdeck@^2.0.0` and devDeps `typescript`, `vitest`, `rollup`, `@rollup/plugin-typescript`, `@rollup/plugin-node-resolve`, `@rollup/plugin-commonjs`, `tslib`, `@tsconfig/node20` (or set `target`/`module` manually).
+  - Create `tsconfig.json` (ESNext modules, `moduleResolution: "Bundler"` or `"NodeNext"`, `strict: true`, `outDir` unused since rollup bundles, `target: "es2022"`).
+  - Create `rollup.config.mjs` bundling `src/plugin.ts` → `com.calebroseland.mmake.sdPlugin/bin/plugin.js` (format `cjs` or `esm` per what the manifest's `Nodejs` runtime expects — SDK v2 plugins run under Node; use the format the `@elgato/streamdeck` docs/examples use; node-resolve + commonjs + typescript plugins).
+  - Create `com.calebroseland.mmake.sdPlugin/manifest.json` (minimal stub now; finalized in Task 8), `src/plugin.ts` (a minimal `streamDeck.connect()` for now), and a placeholder action to be replaced in Task 6.
+  - Add npm scripts: `"build": "rollup -c"`, `"watch": "rollup -c -w"`, `"test": "vitest run"`.
+  Cross-check the exact toolchain/format against the live SDK docs (https://docs.elgato.com/streamdeck/sdk/introduction/getting-started/) and the `@elgato/streamdeck` package's own README/examples (you have npm registry access — `npm view @elgato/streamdeck`), since the template's bundler config is the source of truth. If you cannot produce a working bundle config after a reasonable attempt, STOP and report BLOCKED with what you tried — do not ship a broken build.
 
 - [ ] **Step 2: Pin versions.** In `streamdeck-plugin/package.json` ensure `"@elgato/streamdeck": "^2.0.0"`; add devDeps `vitest`, `typescript`, and the rollup toolchain the template uses. Add scripts: `"build"`, `"watch"` (from template), and `"test": "vitest run"`.
 
@@ -81,7 +84,7 @@ Pure file/parse modules, fully unit-testable with temp dirs.
 
 **Interfaces:**
 - `paths.ts`: `export function configDir(env = process.env): string` → `$XDG_CONFIG_HOME/mmake` or `~/.config/mmake`; `export const favoritesPath = () => join(configDir(), "config.json")`; `export const handshakePath = () => join(configDir(), "listener.json")`.
-- `favorites.ts`: `export type Favorite = { cellId: string; path: string; repo: string; target: string; label: string }`; `export async function readFavorites(): Promise<Favorite[]>` — read `config.json`, parse `favorites: string[]`, split each on `"::"` → `path` + `cellId`, then split `cellId` on the **last** `:` → `repo`/`target`; `label = \`${repo} › ${target}\``. Missing/garbled file → `[]`.
+- `favorites.ts`: `export type Favorite = { cellId: string; processId: string; path: string; repo: string; target: string; isNpm: boolean; label: string }`; `export async function readFavorites(): Promise<Favorite[]>` — read `config.json`, parse `favorites: string[]`, split each on the FIRST `"::"` → `path` + `cellId`, then parse the cellId per the Identifier model (split on the FIRST `:` → `repo` + remainder; if remainder starts with `npm:` then `isNpm=true`, `target = remainder.slice(4)`, else `isNpm=false`, `target = remainder`); `processId = \`${repo}:${target}\``; `label = isNpm ? \`${repo} › ${target} (npm)\` : \`${repo} › ${target}\``. Missing/garbled file → `[]`. Also export `export function parseCellId(cellId: string): { repo: string; target: string; isNpm: boolean; processId: string }` and `export function processIdForCell(cellId: string): string` for reuse by the registry/service.
 - `handshake.ts`: `export type Handshake = { protocol: number; pid: number; url: string; token: string; startedAt: string }`; `export async function readHandshake(): Promise<Handshake | null>` — read+parse `listener.json`, return `null` if absent/garbled or if `url` host isn't loopback (`127.0.0.1`/`localhost`).
 
 - [ ] **Step 1: Failing tests.** `favorites.test.ts`:
@@ -100,7 +103,7 @@ describe("readFavorites", () => {
     mkdirSync(join(dir, "mmake"), { recursive: true });
   });
 
-  it("parses path::cellId into repo/target/label", async () => {
+  it("parses a make favorite into repo/target/processId/label", async () => {
     writeFileSync(
       join(dir, "mmake", "config.json"),
       JSON.stringify({ favorites: ["server::server:run-server"] }),
@@ -108,7 +111,19 @@ describe("readFavorites", () => {
     const { readFavorites } = await import("./favorites.js");
     const favs = await readFavorites();
     expect(favs).toEqual([
-      { cellId: "server:run-server", path: "server", repo: "server", target: "run-server", label: "server › run-server" },
+      { cellId: "server:run-server", processId: "server:run-server", path: "server", repo: "server", target: "run-server", isNpm: false, label: "server › run-server" },
+    ]);
+  });
+
+  it("parses an npm favorite: processId drops the npm: infix, target may contain colons", async () => {
+    writeFileSync(
+      join(dir, "mmake", "config.json"),
+      JSON.stringify({ favorites: ["webapp::webapp:npm:test:unit"] }),
+    );
+    const { readFavorites } = await import("./favorites.js");
+    const favs = await readFavorites();
+    expect(favs).toEqual([
+      { cellId: "webapp:npm:test:unit", processId: "webapp:test:unit", path: "webapp", repo: "webapp", target: "test:unit", isNpm: true, label: "webapp › test:unit (npm)" },
     ]);
   });
 
@@ -123,7 +138,7 @@ Add `handshake.test.ts` (loopback url returns object; non-loopback returns null;
 
 Run: `cd streamdeck-plugin && npx vitest run` → red.
 
-- [ ] **Step 2: Implement** the three modules. Use `node:fs/promises`, `node:os.homedir()`, `node:path.join`. For favorites, split on the **first** `"::"` for `path` vs `cellId`, then `cellId.lastIndexOf(":")` for `repo`/`target` (matches Phase 2 §4.1).
+- [ ] **Step 2: Implement** the three modules. Use `node:fs/promises`, `node:os.homedir()`, `node:path.join`. For favorites, split on the **first** `"::"` (`indexOf`) for `path` vs `cellId`, then parse the cellId per the Identifier model: split on the **first** `:` (`cellId.indexOf(":")`) for `repo` + remainder; `isNpm = remainder.startsWith("npm:")`; `target = isNpm ? remainder.slice(4) : remainder`; `processId = \`${repo}:${target}\``. This matches the corrected Phase 2 §4.1 (first-colon + `npm:` prefix), so npm labels and the processId mapping are correct. `parseCellId`/`processIdForCell` are small pure exports used here and by Task 4/5.
 
 - [ ] **Step 3:** `npx vitest run` green. Commit:
 
@@ -145,8 +160,8 @@ Context: phase 3 plugin, task 2."
 - `export type Availability = { status: "available"; handshake: Handshake } | { status: "not-running" } | { status: "version-mismatch"; got: number }`
 - `class ListenerClient`:
   - `async resolve(): Promise<Availability>` — `readHandshake()`; null → `not-running`; else `GET {url}/v1/ping` with Bearer token (3s timeout) → 200 & `protocol===1` → `available`; protocol differs → `version-mismatch`; connect-refused/non-200 → `not-running`.
-  - `async run(cellId): Promise<{ ok: boolean; alreadyRunning?: boolean }>` — `POST /v1/run {cellId}`; map 409→`alreadyRunning`.
-  - `async stop(id)` / `async dismiss(id)` — `POST /v1/stop|dismiss {id}`.
+  - `async run(cellId): Promise<{ ok: boolean; alreadyRunning?: boolean }>` — `POST /v1/run` with body `{"cellId": cellId}`; success is HTTP 200 (`{"ok":true}`); map 409→`alreadyRunning`.
+  - `async stop(cellId)` / `async dismiss(cellId)` — `POST /v1/stop|dismiss` with body `{"cellId": cellId}`. NOTE: all three verbs take the **cellId** (NOT a processId or an `{"id":...}` body); the listener resolves cellId→processID server-side. Returning `{ ok: boolean }`.
   - All verbs call `resolve()` first; if not `available`, return a sentinel `{ ok: false, unavailable: true }` and do **not** fetch the verb.
   - Private `authedFetch(path, init)` adds `Authorization: Bearer <token>` + `AbortController` timeout.
 
@@ -170,7 +185,7 @@ describe("ListenerClient", () => {
     }));
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ protocol: 1, name: "mmake" }) }) // ping
-      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ id: "a:b", state: "running" }) }); // run
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ ok: true }) }); // run (listener returns {"ok":true})
     vi.stubGlobal("fetch", fetchMock);
     const { ListenerClient } = await import("./listener.js");
     const res = await new ListenerClient().run("a:b");
@@ -204,8 +219,8 @@ Context: phase 3 plugin, task 3."
 - Create test: `src/state/registry.test.ts`
 
 **Interfaces:**
-- `registry.ts`: maps `cellId → Set<{ context, applyVisual(state) }>`. `register(cellId, instance)`, `unregister(cellId, instance)`, `applyState(cellId, state)`, `applyAll(snapshot)`, `markAllUnavailable()`. The "visual" is injected (so it's testable without the SDK).
-- `events.ts`: `class EventStream { start(handshake, onSnapshot, onState, onClosed): void; stop(): void }` — opens `GET {url}/v1/events` via `fetch` with Bearer token and a streamed body reader; parses SSE frames (`event:`/`data:` lines, blank-line dispatch); calls callbacks; on read error / stream end calls `onClosed`. Reconnect/backoff lives in the caller (the shared client in Task 5).
+- `registry.ts`: maps **`processId` → Set<{ context, applyVisual(state) }>`** (keyed by processID, because SSE `state`/`snapshot` are keyed by processID — see Identifier model). `register(processId, instance)`, `unregister(processId, context)`, `applyState(processId, state)`, `applyAll(snapshot: {id,state}[])` (iterate, `applyState(p.id, p.state)`), `markAllUnavailable()`. The "visual" is injected (so it's testable without the SDK). NOTE: callers (the service) translate a button's cellId to its processId via `processIdForCell(cellId)` BEFORE calling register/unregister — the registry never sees a cellId.
+- `events.ts`: `class EventStream { start(handshake, onSnapshot, onState, onClosed): void; stop(): void }` — opens `GET {url}/v1/events` via `fetch` with Bearer token and a streamed body reader; parses SSE frames (`event:`/`data:` lines, blank-line dispatch); `onSnapshot(processes: {id,state}[])` from the `snapshot` event's `processes` array; `onState({processId, state, exitCode})` from each `state` event; on read error / stream end calls `onClosed`. Reconnect/backoff lives in the caller (the shared client in Task 5).
 
 - [ ] **Step 1: Failing test** for the registry only (pure):
 
@@ -213,13 +228,15 @@ Context: phase 3 plugin, task 3."
 import { describe, it, expect, vi } from "vitest";
 import { Registry } from "./registry.js";
 
-it("applies state to all instances bound to a cellId", () => {
+it("applies state to all instances bound to a processId", () => {
   const r = new Registry();
   const a = { context: "a", applyVisual: vi.fn() };
   const b = { context: "b", applyVisual: vi.fn() };
-  r.register("server:run", a);
-  r.register("server:run", b);
-  r.applyState("server:run", "running");
+  // Both buttons target the same processId (e.g. an npm favorite whose
+  // cellId is "webapp:npm:build" registers under processId "webapp:build").
+  r.register("webapp:build", a);
+  r.register("webapp:build", b);
+  r.applyState("webapp:build", "running");
   expect(a.applyVisual).toHaveBeenCalledWith("running");
   expect(b.applyVisual).toHaveBeenCalledWith("running");
 });
@@ -247,7 +264,7 @@ Glue: one `MmakeService` that owns the `ListenerClient`, the `Registry`, the `Ev
 **Interfaces:**
 - `class MmakeService` (module-level singleton `export const service = new MmakeService()`):
   - `ensureConnected()` — idempotent; resolves availability, opens SSE if available and not already open.
-  - `register(cellId, instance)` / `unregister(...)` → delegate to `Registry`; opens SSE on first registration, closes when last unregisters.
+  - `register(cellId, instance)` / `unregister(cellId, context)` → translate via `processIdForCell(cellId)` and delegate to `Registry.register(processId, instance)` / `unregister(processId, context)`; opens SSE on first registration, closes when last unregisters. (The button keeps its cellId for verb calls; the registry is keyed by processId for state correlation.)
   - SSE `onSnapshot` → `registry.applyAll`; `onState` → `registry.applyState`; `onClosed` → `registry.markAllUnavailable()` + schedule reconnect (exponential backoff, cap ~10s).
   - A `setInterval` heartbeat (5s) while ≥1 instance is registered: re-`resolve()`; on transition off→on, (re)open SSE; on on→off, `markAllUnavailable`.
   - `run/stop/dismiss(cellId)` → delegate to `ListenerClient`.
@@ -398,6 +415,8 @@ Context: phase 3 plugin, task 8."
 ---
 
 ### Task 9: End-to-end manual verification on hardware/emulator
+
+> **This task CANNOT be run by an automated agent — it requires the Stream Deck desktop app + a physical/virtual device and an interactive `mmake` TUI.** It is the USER's manual verification step. The automated pipeline ends at Task 8 (build + manifest validate) and Task 11's non-hardware gate. Leave this task's steps as a documented checklist for the user to execute on their machine; record results in the PR.
 
 **Prerequisite:** Stream Deck app 6.6+ installed; Phase 2 `mmake` runnable.
 
