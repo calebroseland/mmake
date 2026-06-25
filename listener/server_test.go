@@ -107,3 +107,37 @@ func TestStartServesPingAndCleansUp(t *testing.T) {
 		t.Fatal("port still accepts connections after Shutdown")
 	}
 }
+
+// TestShutdownStopsServerEvenIfHandshakeFileMissing verifies that Shutdown
+// always stops the HTTP server even when the handshake file has already been
+// removed (or was never present).
+func TestShutdownStopsServerEvenIfHandshakeFileMissing(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	l := newTestListener()
+	info, err := l.Start(ctx)
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+
+	// Simulate the handshake file already being gone before Shutdown.
+	if err := os.Remove(handshakePath()); err != nil {
+		t.Fatalf("pre-remove handshake file: %v", err)
+	}
+
+	shutCtx, shutCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer shutCancel()
+
+	if err := l.Shutdown(shutCtx); err != nil {
+		t.Fatalf("Shutdown returned unexpected error: %v", err)
+	}
+
+	// The server must have stopped — a new HTTP request must fail.
+	_, getErr := http.Get(info.URL + "/v1/ping") //nolint:noctx
+	if getErr == nil {
+		t.Fatal("expected HTTP request to fail after Shutdown, but it succeeded")
+	}
+}

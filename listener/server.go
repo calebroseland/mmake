@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -65,17 +67,20 @@ func (l *Listener) Start(ctx context.Context) (HandshakeInfo, error) {
 }
 
 // Shutdown removes the handshake file and gracefully stops the server.
+// File removal is best-effort: even if it fails the server is always stopped.
 func (l *Listener) Shutdown(ctx context.Context) error {
-	// Remove handshake file; ignore not-exist.
-	hp := handshakePath()
-	if err := os.Remove(hp); err != nil && !os.IsNotExist(err) {
-		return err
+	var removeErr error
+	if err := os.Remove(handshakePath()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		// Non-fatal: capture but continue to stop the server.
+		removeErr = err
 	}
 
 	if l.srv != nil {
-		return l.srv.Shutdown(ctx)
+		if err := l.srv.Shutdown(ctx); err != nil {
+			return err
+		}
 	}
-	return nil
+	return removeErr
 }
 
 // handshakePath returns the absolute path to listener.json in the mmake config dir.
@@ -97,5 +102,6 @@ func writeHandshakeAtomic(path string, info HandshakeInfo) error {
 	if err := os.WriteFile(tmp, data, 0600); err != nil {
 		return err
 	}
+	defer os.Remove(tmp) // clean up temp file if rename fails (no-op on success)
 	return os.Rename(tmp, path)
 }
