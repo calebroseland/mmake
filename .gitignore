@@ -1,0 +1,7 @@
+# Build artifacts
+/mmake
+/dist/
+*.exe
+
+# Go
+/vendor/
