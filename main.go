@@ -107,6 +107,7 @@ func main() {
 	mgr := process.NewManager(tmuxClient)
 
 	lis := listener.New(mgr, repos, cfg)
+	lis.SetVersion(version)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	if info, err := lis.Start(ctx); err != nil {

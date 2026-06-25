@@ -31,6 +31,9 @@ type Listener struct {
 	srv     *http.Server
 }
 
+// SetVersion sets the version string reported by GET /v1/ping.
+func (l *Listener) SetVersion(v string) { l.version = v }
+
 // New constructs a Listener, building a repoName → *model.Repo index.
 func New(mgr *process.Manager, repos []model.Repo, cfg config.Config) *Listener {
 	idx := make(map[string]*model.Repo, len(repos))

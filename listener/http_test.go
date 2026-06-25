@@ -43,6 +43,25 @@ func TestPingRequiresToken(t *testing.T) {
 	}
 }
 
+func TestPingReportsVersion(t *testing.T) {
+	l := newTestListener()
+	l.SetVersion("test-1.2.3")
+	srv := httptest.NewServer(l.handler())
+	defer srv.Close()
+
+	req, _ := http.NewRequest("GET", srv.URL+"/v1/ping", nil)
+	req.Header.Set("Authorization", "Bearer secret")
+	resp, _ := http.DefaultClient.Do(req)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("got %d want 200", resp.StatusCode)
+	}
+	var body map[string]any
+	json.NewDecoder(resp.Body).Decode(&body)
+	if body["version"] != "test-1.2.3" {
+		t.Fatalf("ping version=%v, want test-1.2.3", body["version"])
+	}
+}
+
 func TestRunUnknownCellIs404(t *testing.T) {
 	srv := httptest.NewServer(newTestListener().handler())
 	defer srv.Close()
