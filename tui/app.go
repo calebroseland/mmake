@@ -192,6 +192,11 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Process exited — stay in log panel so output remains visible.
 		return a, nil
 
+	case process.StartedMsg:
+		// Process started (e.g. listener-originated) — trigger re-render so the
+		// grid state indicator updates promptly, mirroring ExitMsg handling.
+		return a, nil
+
 	case tea.MouseMsg:
 		return a.handleMouse(msg)
 

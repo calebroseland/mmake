@@ -22,6 +22,18 @@ type ExitMsg struct {
 	ExitCode  int
 }
 
+// StateChange is a bubbletea-independent event emitted on process state transitions.
+// Subscribers receive these via the channel returned by Subscribe.
+type StateChange struct {
+	ProcessID string
+	State     model.ProcessState
+	ExitCode  int
+}
+
+// StartedMsg is sent to the TUI program when a process starts, so
+// listener-originated starts render without waiting for a poll tick.
+type StartedMsg struct{ ProcessID string }
+
 type ManagedProcess struct {
 	Info        model.Process
 	SessionName string // tmux session name
@@ -30,19 +42,65 @@ type ManagedProcess struct {
 }
 
 type Manager struct {
-	mu        sync.RWMutex
-	processes map[string]*ManagedProcess
-	order     []string // insertion-order process IDs
-	program   *tea.Program
-	tmux      *TmuxClient
-	paneRows  int // last known log panel height
-	paneCols  int // last known log panel width
+	mu          sync.RWMutex
+	processes   map[string]*ManagedProcess
+	order       []string // insertion-order process IDs
+	program     *tea.Program
+	tmux        *TmuxClient
+	paneRows    int // last known log panel height
+	paneCols    int // last known log panel width
+	subscribers map[int]chan StateChange
+	nextSubID   int
 }
 
 func NewManager(tmux *TmuxClient) *Manager {
 	return &Manager{
-		processes: make(map[string]*ManagedProcess),
-		tmux:      tmux,
+		processes:   make(map[string]*ManagedProcess),
+		tmux:        tmux,
+		subscribers: make(map[int]chan StateChange),
+	}
+}
+
+// Subscribe returns a channel that receives StateChange events for all process
+// transitions. The returned cancel func unsubscribes and closes the channel.
+// buf sets the channel buffer size (minimum 1).
+func (m *Manager) Subscribe(buf int) (<-chan StateChange, func()) {
+	if buf < 1 {
+		buf = 1
+	}
+	ch := make(chan StateChange, buf)
+	m.mu.Lock()
+	id := m.nextSubID
+	m.nextSubID++
+	m.subscribers[id] = ch
+	m.mu.Unlock()
+	var once sync.Once
+	cancel := func() {
+		once.Do(func() {
+			m.mu.Lock()
+			delete(m.subscribers, id)
+			m.mu.Unlock()
+			close(ch)
+		})
+	}
+	return ch, cancel
+}
+
+// emit fans out a StateChange to all current subscribers non-blocking;
+// a subscriber with a full buffer silently drops the event.
+// Must NOT be called while holding m.mu (it takes RLock internally).
+func (m *Manager) emit(sc StateChange) {
+	m.mu.RLock()
+	subs := make([]chan StateChange, 0, len(m.subscribers))
+	for _, c := range m.subscribers {
+		subs = append(subs, c)
+	}
+	m.mu.RUnlock()
+	for _, c := range subs {
+		select {
+		case c <- sc:
+		default:
+		}
 	}
 }
 
@@ -169,6 +227,11 @@ func (m *Manager) startProcess(id, repoName, targetName, cmdStr, dir string) err
 	}
 	program := m.program
 	m.mu.Unlock()
+	// Lock is NOT held here — safe to call emit (which takes RLock internally).
+	m.emit(StateChange{ProcessID: id, State: model.ProcessRunning})
+	if program != nil {
+		program.Send(StartedMsg{ProcessID: id})
+	}
 
 	// Poll to detect when the main command exits.
 	// The tmux pane stays alive (sleep wrapper) so background processes keep logging.
@@ -187,6 +250,8 @@ func (m *Manager) startProcess(id, repoName, targetName, cmdStr, dir string) err
 					proc.Info.State = model.ProcessFailed
 					proc.Info.ExitCode = -1
 					m.mu.Unlock()
+					// Lock is NOT held here — safe to call emit.
+					m.emit(StateChange{ProcessID: id, State: model.ProcessFailed, ExitCode: -1})
 					close(done)
 					if program != nil {
 						program.Send(ExitMsg{ProcessID: id, ExitCode: -1})
@@ -204,6 +269,12 @@ func (m *Manager) startProcess(id, repoName, targetName, cmdStr, dir string) err
 					}
 					proc.Info.ExitCode = exitCode
 					m.mu.Unlock()
+					// Lock is NOT held here — safe to call emit.
+					exitedState := model.ProcessExited
+					if exitCode != 0 {
+						exitedState = model.ProcessFailed
+					}
+					m.emit(StateChange{ProcessID: id, State: exitedState, ExitCode: exitCode})
 					close(done)
 					if program != nil {
 						program.Send(ExitMsg{ProcessID: id, ExitCode: exitCode})
@@ -326,6 +397,8 @@ func (m *Manager) Remove(id string) {
 		}
 	}
 	m.mu.Unlock()
+	// Lock is NOT held here — safe to call emit.
+	m.emit(StateChange{ProcessID: id, State: model.ProcessIdle})
 }
 
 func (m *Manager) StopAll() {
