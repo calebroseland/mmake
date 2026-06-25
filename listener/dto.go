@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/calebroseland/mmake/model"
+	"github.com/calebroseland/mmake/process"
 )
 
 // ProcessDTO is the wire representation of a running process sent to SSE clients.
@@ -44,6 +45,23 @@ type apiError struct {
 func errBody(code, msg string) map[string]any {
 	return map[string]any{
 		"error": apiError{Code: code, Message: msg},
+	}
+}
+
+// StateEventDTO is the SSE "state" event payload — camelCase + string state,
+// consistent with ProcessDTO/FavoriteDTO (process.StateChange has no json tags).
+type StateEventDTO struct {
+	ProcessID string `json:"processId"`
+	State     string `json:"state"`
+	ExitCode  int    `json:"exitCode"`
+}
+
+// toStateEvent maps a process.StateChange to the wire DTO.
+func toStateEvent(sc process.StateChange) StateEventDTO {
+	return StateEventDTO{
+		ProcessID: sc.ProcessID,
+		State:     stateString(sc.State),
+		ExitCode:  sc.ExitCode,
 	}
 }
 

@@ -292,23 +292,24 @@ data: {"processes":[...],"running":2,"failed":0}
 
 #### Event: `state`
 
-Sent whenever a process changes state. The data payload is a JSON object with
-the fields from `process.StateChange`:
+Sent whenever a process changes state. The data payload is a `StateEventDTO`
+JSON object — camelCase keys and a string state, consistent with all other
+endpoints:
 
 ```
 event: state
-data: {"ProcessID":"server:run-server","State":1,"ExitCode":0}
+data: {"processId":"server:run-server","state":"running","exitCode":0}
 
 ```
 
 | Field       | JSON type | Description                                                      |
 |-------------|-----------|------------------------------------------------------------------|
-| `ProcessID` | string    | processId of the changed process (no `npm:` infix)               |
-| `State`     | number    | Raw `model.ProcessState` integer (0=idle, 1=running, 2=exited, 3=failed) |
-| `ExitCode`  | number    | Exit code (meaningful when state is exited or failed)            |
+| `processId` | string    | processId of the changed process (no `npm:` infix)               |
+| `state`     | string    | One of: `"idle"`, `"running"`, `"exited"`, `"failed"`           |
+| `exitCode`  | number    | Exit code (meaningful when state is `"exited"` or `"failed"`)   |
 
-> **Note:** SSE `state` events carry `ProcessID` (capital P, capital I) — the
-> manager key — not the cellId. Match it against `FavoriteDTO.processId`.
+> **Note:** SSE `state` events carry `processId` (camelCase) — the manager key
+> — not the cellId. Match it against `FavoriteDTO.processId`.
 
 #### Keep-alive comment
 

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/calebroseland/mmake/model"
+	"github.com/calebroseland/mmake/process"
 )
 
 func TestStateString(t *testing.T) {
@@ -18,6 +19,43 @@ func TestStateString(t *testing.T) {
 		if got := stateString(in); got != want {
 			t.Errorf("stateString(%v)=%q want %q", in, got, want)
 		}
+	}
+}
+
+func TestStateEventDTOShape(t *testing.T) {
+	sc := process.StateChange{
+		ProcessID: "server:run-server",
+		State:     model.ProcessRunning,
+		ExitCode:  0,
+	}
+	dto := toStateEvent(sc)
+	b, err := json.Marshal(dto)
+	if err != nil {
+		t.Fatalf("marshal error: %v", err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatalf("unmarshal error: %v", err)
+	}
+	if got, ok := m["processId"]; !ok {
+		t.Errorf("expected key %q in JSON output, got keys: %v", "processId", m)
+	} else if got != "server:run-server" {
+		t.Errorf("processId=%q want %q", got, "server:run-server")
+	}
+	if got, ok := m["state"]; !ok {
+		t.Errorf("expected key %q in JSON output, got keys: %v", "state", m)
+	} else if got != "running" {
+		t.Errorf("state=%v (type %T) want string %q", got, got, "running")
+	}
+	if _, ok := m["exitCode"]; !ok {
+		t.Errorf("expected key %q in JSON output, got keys: %v", "exitCode", m)
+	}
+	// Confirm no PascalCase / numeric state leaks through.
+	if _, ok := m["ProcessID"]; ok {
+		t.Errorf("unexpected PascalCase key %q in SSE state event", "ProcessID")
+	}
+	if _, ok := m["State"]; ok {
+		t.Errorf("unexpected PascalCase key %q in SSE state event", "State")
 	}
 }
 

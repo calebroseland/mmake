@@ -173,7 +173,7 @@ func (l *Listener) handleEvents(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				return
 			}
-			data, _ := json.Marshal(sc)
+			data, _ := json.Marshal(toStateEvent(sc))
 			_, _ = w.Write([]byte("event: state\ndata: " + string(data) + "\n\n"))
 			_ = rc.Flush()
 		case <-ticker.C:
