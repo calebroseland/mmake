@@ -22,10 +22,11 @@ var (
 // Listener is the transport-agnostic brain of the mmake HTTP API.
 // It owns the repo index and bridges cellIDs to processIDs.
 type Listener struct {
-	mgr   *process.Manager
-	repos map[string]*model.Repo // keyed by repo.Name
-	cfg   config.Config
-	token string
+	mgr     *process.Manager
+	repos   map[string]*model.Repo // keyed by repo.Name
+	cfg     config.Config
+	token   string
+	version string
 }
 
 // New constructs a Listener, building a repoName → *model.Repo index.
