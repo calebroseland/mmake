@@ -5,3 +5,6 @@
 
 # Go
 /vendor/
+
+# Local binaries
+/bin/
