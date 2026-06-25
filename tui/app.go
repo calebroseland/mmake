@@ -86,12 +86,13 @@ type App struct {
 	lastScrollTime time.Time
 
 	// Discovery
-	repoRoot    string
-	subPkgDepth int // sub-package scan depth (1-4, default 2)
+	base        string                                // favorites relative-path anchor
+	rescan      func(depth int) ([]model.Repo, error) // re-discovery closure
+	subPkgDepth int                                    // sub-package scan depth (1-4, default 2)
 
 }
 
-func NewApp(repos []model.Repo, mgr *process.Manager, repoRoot string) *App {
+func NewApp(repos []model.Repo, mgr *process.Manager, base string, rescan func(depth int) ([]model.Repo, error)) *App {
 	// Pre-build grid cells
 	cells := make([][]GridCell, len(repos))
 	for i := range repos {
@@ -104,10 +105,10 @@ func NewApp(repos []model.Repo, mgr *process.Manager, repoRoot string) *App {
 	si.Prompt = ""
 	si.Focus()
 
-	cfg := config.Load(repoRoot)
+	cfg := config.Load("")
 
 	// Resolve relative favorite paths to absolute
-	scanRoot := filepath.Dir(repoRoot)
+	scanRoot := base
 	favPaths := cfg.FavPathsMap()
 	for id, p := range favPaths {
 		if p != "" && !filepath.IsAbs(p) {
@@ -121,7 +122,8 @@ func NewApp(repos []model.Repo, mgr *process.Manager, repoRoot string) *App {
 		keys:            DefaultKeyMap(),
 		gridCells:       cells,
 		hScrolls:        make([]int, len(repos)),
-		repoRoot:        repoRoot,
+		base:   base,
+		rescan: rescan,
 		subPkgDepth:     cfg.Depth,
 		favorites:        cfg.FavoritesMap(),
 		favPaths:         favPaths,
@@ -1111,7 +1113,7 @@ func (a *App) rescanRepos() {
 }
 
 func (a *App) rescanReposAtDepth(depth int) {
-	repos, err := discovery.ScanAll(a.repoRoot, depth)
+	repos, err := a.rescan(depth)
 	if err != nil || len(repos) == 0 {
 		return
 	}
@@ -1128,7 +1130,7 @@ func (a *App) rescanReposAtDepth(depth int) {
 // scanFavoritePaths scans only the specific repo paths referenced by favorites.
 // Much faster than a full tree walk — used when favorites-only mode is toggled on.
 func (a *App) scanFavoritePaths() {
-	scanRoot := filepath.Dir(a.repoRoot)
+	scanRoot := a.base
 
 	// Collect unique paths, resolving relative → absolute
 	pathSet := make(map[string]bool)
@@ -1152,7 +1154,7 @@ func (a *App) scanFavoritePaths() {
 	}
 
 	// ScanPaths infers repo names and kinds from the paths
-	repos, err := discovery.ScanPaths(paths, nil, a.repoRoot)
+	repos, err := discovery.ScanPaths(paths, nil, a.base)
 	if err != nil || len(repos) == 0 {
 		return
 	}
@@ -1175,7 +1177,7 @@ func (a *App) cycleSubPkgDepth() {
 
 func (a *App) saveConfig() {
 	// Store paths relative to the parent of mmRoot (the scan root)
-	scanRoot := filepath.Dir(a.repoRoot)
+	scanRoot := a.base
 	relPaths := make(map[string]string, len(a.favPaths))
 	for id, p := range a.favPaths {
 		if rel, err := filepath.Rel(scanRoot, p); err == nil {
@@ -1184,7 +1186,7 @@ func (a *App) saveConfig() {
 			relPaths[id] = p
 		}
 	}
-	config.Save(a.repoRoot, config.Config{
+	config.Save("", config.Config{
 		FavsOnly:  a.showOnlyFavorites,
 		Depth:     a.subPkgDepth,
 		Favorites: config.BuildFavorites(a.favorites, relPaths),
@@ -1917,8 +1919,8 @@ func (a *App) renderHelp() string {
 	return lipgloss.Place(a.width, a.height, lipgloss.Center, lipgloss.Center, help)
 }
 
-func Run(repos []model.Repo, mgr *process.Manager, repoRoot string) error {
-	app := NewApp(repos, mgr, repoRoot)
+func Run(repos []model.Repo, mgr *process.Manager, base string, rescan func(depth int) ([]model.Repo, error)) error {
+	app := NewApp(repos, mgr, base, rescan)
 
 	p := tea.NewProgram(
 		app,
