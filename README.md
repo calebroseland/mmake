@@ -25,6 +25,8 @@ mmake                 # scan the current directory
 mmake --root ~/a --root ~/b   # scan multiple roots
 mmake --preset mattermost     # Mattermost monorepo layout (server/+webapp/ + sibling plugins)
 mmake --depth 2       # discover nested sub-packages 2 levels deep
+mmake --version       # print version and exit
+mmake --help          # show all flags and exit
 ```
 
 ## Configuration

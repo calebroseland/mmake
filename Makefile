@@ -6,6 +6,7 @@ INSTALL_DIR := $(HOME)/.local/bin
 CONFIG_DIR  := $(HOME)/.config/mmake
 VERSION     := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS     := -X main.version=$(VERSION)
+GO_FILES    := $(shell find . -name '*.go' -not -path './vendor/*')
 
 .PHONY: default build run test lint install uninstall clean init-cli-tools edit-config help
 
@@ -13,7 +14,7 @@ default: run
 
 build: $(BIN) ## Build the mmake binary
 
-$(BIN): $(wildcard *.go **/*.go) go.mod
+$(BIN): $(GO_FILES) go.mod
 	@echo "Building mmake $(VERSION)..."
 	@go build -ldflags '$(LDFLAGS)' -o $(BIN) .
 
@@ -43,7 +44,7 @@ install: build ## Install mmake to ~/.local/bin
 	fi
 
 uninstall: ## Remove the installed mmake binary
-	@rm -f $(INSTALL_DIR)/mmake $(BIN)
+	@rm -f $(INSTALL_DIR)/mmake
 	@echo "==> Removed."
 
 clean: ## Remove build artifacts
