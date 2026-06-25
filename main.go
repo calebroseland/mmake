@@ -4,89 +4,107 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 
 	"github.com/calebroseland/mmake/config"
-	"github.com/calebroseland/mmake/discovery"
 	"github.com/calebroseland/mmake/process"
+	"github.com/calebroseland/mmake/scanenv"
 	"github.com/calebroseland/mmake/tui"
 )
 
+var version = "dev"
+
+const usage = `mmake - interactive dev dashboard for Make targets and npm scripts
+
+Usage:
+  mmake [flags]
+
+Flags:
+  --root PATH      Scan PATH (repeatable). Overrides config roots.
+  --preset NAME    Use a named preset (e.g. "mattermost").
+  --depth N        Sub-package discovery depth (overrides config).
+  --version        Print version and exit.
+  --help, -h       Show this help.
+
+With no flags, mmake scans the current working directory. Config lives at
+~/.config/mmake/config.json (falls back to ~/.config/devdash on first run).`
+
+func parseArgs(argv []string) (opts scanenv.Options, showHelp bool, showVersion bool) {
+	for i := 0; i < len(argv); i++ {
+		switch argv[i] {
+		case "--help", "-h":
+			showHelp = true
+		case "--version":
+			showVersion = true
+		case "--preset":
+			if i+1 < len(argv) {
+				i++
+				opts.Preset = argv[i]
+			}
+		case "--depth":
+			if i+1 < len(argv) {
+				i++
+				fmt.Sscanf(argv[i], "%d", &opts.Depth)
+			}
+		case "--root":
+			if i+1 < len(argv) {
+				i++
+				opts.Roots = append(opts.Roots, argv[i])
+			}
+		}
+	}
+	return opts, showHelp, showVersion
+}
+
 func main() {
-	// Check tmux is available
+	opts, showHelp, showVersion := parseArgs(os.Args[1:])
+	if showHelp {
+		fmt.Println(usage)
+		return
+	}
+	if showVersion {
+		fmt.Printf("mmake %s\n", version)
+		return
+	}
+
 	if _, err := exec.LookPath("tmux"); err != nil {
 		fmt.Fprintln(os.Stderr, "error: tmux is required but not found in PATH")
 		fmt.Fprintln(os.Stderr, "install with: make init-cli-tools")
 		os.Exit(1)
 	}
 
-	// Find the mattermost repo root.
-	mmRoot, err := findRepoRoot()
+	cwd, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
+	opts.CWD = cwd
 
-	// Load config for saved depth setting (default 0 = no sub-packages)
-	cfg := config.Load(mmRoot)
-	depth := cfg.Depth
+	cfg := config.Load("")
+	if opts.Depth == 0 {
+		opts.Depth = cfg.Depth
+	}
 
-	// Discover repos
-	repos, err := discovery.ScanAll(mmRoot, depth)
+	env := scanenv.Resolve(cfg, opts)
+	for _, w := range env.Warnings {
+		fmt.Fprintln(os.Stderr, "warning:", w)
+	}
+
+	repos, err := env.Rescan(opts.Depth)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "scan error: %v\n", err)
 		os.Exit(1)
 	}
-
 	if len(repos) == 0 {
-		fmt.Fprintln(os.Stderr, "no repos discovered")
+		fmt.Fprintln(os.Stderr, "no repos discovered (looked under:", cwd, ")")
 		os.Exit(1)
 	}
 
-	// Create tmux client and clean up stale sessions from previous crashes
-	tmuxClient := process.NewTmuxClient("devdash")
+	tmuxClient := process.NewTmuxClient("mmake")
 	_ = tmuxClient.CleanStaleSessions()
-
-	// Create process manager and launch TUI
 	mgr := process.NewManager(tmuxClient)
 
-	if err := tui.Run(repos, mgr, mmRoot); err != nil {
+	if err := tui.Run(repos, mgr, env.Base, env.Rescan); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
-}
-
-func findRepoRoot() (string, error) {
-	// Try CWD first
-	cwd, err := os.Getwd()
-	if err != nil {
-		return "", err
-	}
-
-	// Check if CWD is the mattermost root (has server/ and webapp/)
-	if isMMRoot(cwd) {
-		return cwd, nil
-	}
-
-	// Check if we're inside a subdirectory of the mattermost root
-	dir := cwd
-	for {
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			break
-		}
-		if isMMRoot(parent) {
-			return parent, nil
-		}
-		dir = parent
-	}
-
-	return "", fmt.Errorf("could not find mattermost repo root from %s", cwd)
-}
-
-func isMMRoot(dir string) bool {
-	// The mattermost root has both server/ and webapp/ directories
-	_, errS := os.Stat(filepath.Join(dir, "server"))
-	_, errW := os.Stat(filepath.Join(dir, "webapp"))
-	return errS == nil && errW == nil
 }
