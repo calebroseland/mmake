@@ -52,7 +52,7 @@ func (l *Listener) Start(ctx context.Context) (HandshakeInfo, error) {
 
 	// Write handshake file atomically, mode 0600.
 	if err := writeHandshakeAtomic(handshakePath(), info); err != nil {
-		ln.Close()
+		_ = ln.Close()
 		return HandshakeInfo{}, err
 	}
 
@@ -102,6 +102,6 @@ func writeHandshakeAtomic(path string, info HandshakeInfo) error {
 	if err := os.WriteFile(tmp, data, 0600); err != nil {
 		return err
 	}
-	defer os.Remove(tmp) // clean up temp file if rename fails (no-op on success)
+	defer func() { _ = os.Remove(tmp) }() // clean up temp file if rename fails (no-op on success)
 	return os.Rename(tmp, path)
 }

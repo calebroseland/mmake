@@ -29,7 +29,9 @@ func TestWriteHandshakeAtomicMode0600(t *testing.T) {
 	}
 	var got HandshakeInfo
 	b, _ := os.ReadFile(p)
-	json.Unmarshal(b, &got)
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
 	if got.Protocol != 1 || got.PID != 42 || got.Token != "t" {
 		t.Fatalf("roundtrip=%+v", got)
 	}
@@ -80,7 +82,7 @@ func TestStartServesPingAndCleansUp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GET /v1/ping: %v", err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("ping status=%d, want 200", resp.StatusCode)
 	}
@@ -103,7 +105,7 @@ func TestStartServesPingAndCleansUp(t *testing.T) {
 	_, portStr, _ := net.SplitHostPort(addrStr)
 	conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%s", portStr), 200*time.Millisecond)
 	if err == nil {
-		conn.Close()
+		_ = conn.Close()
 		t.Fatal("port still accepts connections after Shutdown")
 	}
 }

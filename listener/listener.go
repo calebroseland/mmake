@@ -72,7 +72,6 @@ func (l *Listener) resolve(cellID string) (repo *model.Repo, target string, isNp
 	const npmPrefix = "npm:"
 	if strings.HasPrefix(remainder, npmPrefix) {
 		target = remainder[len(npmPrefix):]
-		isNpm = true
 		// Verify the npm script exists.
 		for _, s := range repo.NpmScripts {
 			if s.Name == target {

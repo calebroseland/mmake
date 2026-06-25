@@ -37,7 +37,9 @@ func TestPingRequiresToken(t *testing.T) {
 		t.Fatalf("with token: got %d want 200", resp.StatusCode)
 	}
 	var body map[string]any
-	json.NewDecoder(resp.Body).Decode(&body)
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
 	if body["name"] != "mmake" || body["protocol"] == nil {
 		t.Fatalf("ping body=%v", body)
 	}
@@ -56,7 +58,9 @@ func TestPingReportsVersion(t *testing.T) {
 		t.Fatalf("got %d want 200", resp.StatusCode)
 	}
 	var body map[string]any
-	json.NewDecoder(resp.Body).Decode(&body)
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
 	if body["version"] != "test-1.2.3" {
 		t.Fatalf("ping version=%v, want test-1.2.3", body["version"])
 	}
@@ -83,7 +87,9 @@ func TestFavoritesEndpoint(t *testing.T) {
 		t.Fatalf("got %d", resp.StatusCode)
 	}
 	var body struct{ Favorites []FavoriteDTO }
-	json.NewDecoder(resp.Body).Decode(&body)
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
 	if len(body.Favorites) != 1 || body.Favorites[0].CellID != "server:run-server" {
 		t.Fatalf("favorites=%+v", body.Favorites)
 	}
