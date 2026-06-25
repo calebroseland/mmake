@@ -14,9 +14,9 @@ import (
 
 // Sentinel errors returned by the verb methods and resolve.
 var (
-	errNotFound      = errors.New("not found")
+	errNotFound       = errors.New("not found")
 	errAlreadyRunning = errors.New("already running")
-	errBadRequest    = errors.New("bad request")
+	errBadRequest     = errors.New("bad request")
 )
 
 // Listener is the transport-agnostic brain of the mmake HTTP API.
@@ -44,7 +44,7 @@ func New(mgr *process.Manager, repos []model.Repo, cfg config.Config) *Listener 
 // CellID format (frozen):
 //   - make:  "<repoName>:<target>"                    e.g. "server:run-server"
 //   - npm:   "<repoName>:npm:<target>"                e.g. "server:npm:build"
-//             npm targets may themselves contain colons e.g. "server:npm:test:unit"
+//     npm targets may themselves contain colons e.g. "server:npm:test:unit"
 //
 // Algorithm: split on the FIRST ":" (strings.Index, NOT LastIndex) to obtain
 // repoName and remainder. If remainder has prefix "npm:", isNpm=true and
