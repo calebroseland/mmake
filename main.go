@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
+	"time"
 
 	"github.com/calebroseland/mmake/config"
+	"github.com/calebroseland/mmake/listener"
 	"github.com/calebroseland/mmake/process"
 	"github.com/calebroseland/mmake/scanenv"
 	"github.com/calebroseland/mmake/tui"
@@ -102,6 +105,20 @@ func main() {
 	tmuxClient := process.NewTmuxClient("mmake")
 	_ = tmuxClient.CleanStaleSessions()
 	mgr := process.NewManager(tmuxClient)
+
+	lis := listener.New(mgr, repos, cfg)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if info, err := lis.Start(ctx); err != nil {
+		fmt.Fprintf(os.Stderr, "warning: listener disabled: %v\n", err)
+	} else {
+		fmt.Fprintf(os.Stderr, "listener: %s (token in %s/listener.json)\n", info.URL, config.Dir())
+		defer func() {
+			shCtx, shCancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer shCancel()
+			_ = lis.Shutdown(shCtx)
+		}()
+	}
 
 	if err := tui.Run(repos, mgr, env.Base, opts.Depth, env.Rescan); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
