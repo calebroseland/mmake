@@ -1,12 +1,12 @@
 {
 	"Name": "mmake",
-	"Version": "0.1.0.0",
+	"Version": "1.0.0.0",
 	"Author": "calebroseland",
-	"Actions": [],
+	"Description": "Run, stop, and dismiss mmake targets directly from your Stream Deck.",
 	"Category": "mmake",
-	"CodePath": "bin/plugin.js",
-	"Description": "mmake Stream Deck plugin — actions TBD in task 6.",
+	"CategoryIcon": "imgs/actions/run/icon",
 	"Icon": "imgs/plugin/marketplace",
+	"CodePath": "bin/plugin.js",
 	"SDKVersion": 3,
 	"Software": {
 		"MinimumVersion": "7.1"
@@ -24,5 +24,64 @@
 	"Nodejs": {
 		"Version": "24"
 	},
-	"UUID": "com.calebroseland.mmake"
+	"UUID": "com.calebroseland.mmake",
+	"Actions": [
+		{
+			"UUID": "com.calebroseland.mmake.run",
+			"Name": "Run",
+			"Icon": "imgs/actions/run/icon",
+			"Tooltip": "Run a mmake target on the connected host.",
+			"Controllers": ["Keypad"],
+			"PropertyInspectorPath": "ui/inspector.html",
+			"DisableAutomaticStates": true,
+			"States": [
+				{
+					"Image": "imgs/actions/run/key-idle",
+					"Name": "Idle"
+				},
+				{
+					"Image": "imgs/actions/run/key-running",
+					"Name": "Running"
+				}
+			]
+		},
+		{
+			"UUID": "com.calebroseland.mmake.stop",
+			"Name": "Stop",
+			"Icon": "imgs/actions/stop/icon",
+			"Tooltip": "Stop the currently running mmake target.",
+			"Controllers": ["Keypad"],
+			"PropertyInspectorPath": "ui/inspector.html",
+			"DisableAutomaticStates": true,
+			"States": [
+				{
+					"Image": "imgs/actions/stop/key-idle",
+					"Name": "Idle"
+				},
+				{
+					"Image": "imgs/actions/stop/key-stopping",
+					"Name": "Stopping"
+				}
+			]
+		},
+		{
+			"UUID": "com.calebroseland.mmake.dismiss",
+			"Name": "Dismiss",
+			"Icon": "imgs/actions/dismiss/icon",
+			"Tooltip": "Dismiss the current mmake notification or alert.",
+			"Controllers": ["Keypad"],
+			"PropertyInspectorPath": "ui/inspector.html",
+			"DisableAutomaticStates": true,
+			"States": [
+				{
+					"Image": "imgs/actions/dismiss/key-idle",
+					"Name": "Idle"
+				},
+				{
+					"Image": "imgs/actions/dismiss/key-dismissed",
+					"Name": "Dismissed"
+				}
+			]
+		}
+	]
 }

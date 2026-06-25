@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" width="72" height="72">
+  <rect width="72" height="72" rx="8" fill="#1a1a1a"/>
+  <polygon points="18,10 62,36 18,62" fill="#4caf50"/>
+  <text x="36" y="68" font-family="monospace" font-size="9" fill="#888" text-anchor="middle">RUN</text>
+</svg>
