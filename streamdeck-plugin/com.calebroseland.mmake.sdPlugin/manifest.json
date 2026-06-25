@@ -1,0 +1,28 @@
+{
+	"Name": "mmake",
+	"Version": "0.1.0.0",
+	"Author": "calebroseland",
+	"Actions": [],
+	"Category": "mmake",
+	"CodePath": "bin/plugin.js",
+	"Description": "mmake Stream Deck plugin — actions TBD in task 6.",
+	"Icon": "imgs/plugin/marketplace",
+	"SDKVersion": 3,
+	"Software": {
+		"MinimumVersion": "7.1"
+	},
+	"OS": [
+		{
+			"Platform": "mac",
+			"MinimumVersion": "12"
+		},
+		{
+			"Platform": "windows",
+			"MinimumVersion": "10"
+		}
+	],
+	"Nodejs": {
+		"Version": "24"
+	},
+	"UUID": "com.calebroseland.mmake"
+}

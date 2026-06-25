@@ -8,3 +8,8 @@
 
 # Local binaries
 /bin/
+
+# Stream Deck plugin Node artifacts
+streamdeck-plugin/node_modules/
+streamdeck-plugin/*.sdPlugin/bin/
+streamdeck-plugin/*.sdPlugin/logs/
