@@ -438,3 +438,85 @@ func fileExists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
 }
+
+// ScanRoot is a single scan target: a directory and its classification.
+type ScanRoot struct {
+	Path string
+	Kind model.RepoKind
+}
+
+// kindFromString maps a config "kind" string to a RepoKind (default: sibling).
+func kindFromString(s string) model.RepoKind {
+	switch s {
+	case "internal":
+		return model.RepoKindInternal
+	case "plugin":
+		return model.RepoKindPlugin
+	default:
+		return model.RepoKindSibling
+	}
+}
+
+// scanRepoDir builds a Repo from a single directory if it has a Makefile or
+// package.json with at least one target/script. Returns (repo, true) on success.
+func scanRepoDir(dir, name string, kind model.RepoKind) (model.Repo, bool) {
+	mf := filepath.Join(dir, "Makefile")
+	pkg := filepath.Join(dir, "package.json")
+	hasMakefile := fileExists(mf)
+	hasPkgJSON := fileExists(pkg)
+	if !hasMakefile && !hasPkgJSON {
+		return model.Repo{}, false
+	}
+	repo := model.Repo{Name: name, Path: dir, Kind: kind}
+	if hasMakefile {
+		repo.MakefilePath = mf
+		if targets, err := ParseMakeTargets(mf); err == nil {
+			repo.MakeTargets = targets
+		}
+	}
+	if hasPkgJSON {
+		repo.PackageJSON = pkg
+		if scripts, err := ParseNpmScripts(pkg); err == nil {
+			repo.NpmScripts = scripts
+		}
+	}
+	if len(repo.MakeTargets) == 0 && len(repo.NpmScripts) == 0 {
+		return model.Repo{}, false
+	}
+	return repo, true
+}
+
+// ScanRoots scans each root directory as a top-level repo plus its sub-packages
+// (up to subPkgDepth). Repos are de-duplicated by absolute path, first occurrence
+// winning. Root display names are the directory base name.
+func ScanRoots(roots []ScanRoot, subPkgDepth int) ([]model.Repo, error) {
+	seenPaths := make(map[string]bool)
+	var result []model.Repo
+	for _, root := range roots {
+		abs, err := filepath.Abs(root.Path)
+		if err != nil {
+			abs = root.Path
+		}
+		if seenPaths[abs] {
+			continue
+		}
+		repo, ok := scanRepoDir(abs, filepath.Base(abs), root.Kind)
+		if !ok {
+			// Root itself has no targets, but sub-packages still might.
+			repo = model.Repo{Name: filepath.Base(abs), Path: abs, Kind: root.Kind}
+		} else {
+			seenPaths[abs] = true
+			result = append(result, repo)
+		}
+		subs := discoverSubPackages(repo, subPkgDepth)
+		sort.Slice(subs, func(i, j int) bool { return subs[i].Name < subs[j].Name })
+		for _, sub := range subs {
+			if seenPaths[sub.Path] {
+				continue
+			}
+			seenPaths[sub.Path] = true
+			result = append(result, sub)
+		}
+	}
+	return result, nil
+}
