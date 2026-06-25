@@ -1,4 +1,6 @@
-import { action, SingletonAction, type KeyDownEvent, type WillAppearEvent, type WillDisappearEvent } from "@elgato/streamdeck";
+import streamDeck, { action, SingletonAction, type KeyDownEvent, type SendToPluginEvent, type WillAppearEvent, type WillDisappearEvent } from "@elgato/streamdeck";
+import type { JsonValue } from "@elgato/utils";
+import { buildFavoriteItems } from "../client/favoriteItems.js";
 import { service } from "../state/service.js";
 import { applyVisual } from "../visual.js";
 
@@ -6,10 +8,21 @@ type Settings = { cellId?: string; label?: string };
 
 @action({ UUID: "com.calebroseland.mmake.run" })
 export class RunAction extends SingletonAction<Settings> {
+  override async onSendToPlugin(ev: SendToPluginEvent<JsonValue, Settings>): Promise<void> {
+    if ((ev.payload as Record<string, unknown>)?.["event"] !== "getFavorites") return;
+    try {
+      const items = await buildFavoriteItems();
+      await streamDeck.ui.sendToPropertyInspector({ event: "getFavorites", items });
+    } catch {
+      // Never throw
+    }
+  }
+
   override async onWillAppear(ev: WillAppearEvent<Settings>): Promise<void> {
-    const cellId = ev.payload.settings.cellId;
+    const settings = ev.payload.settings;
+    const cellId = settings.cellId;
     if (!cellId) {
-      if (ev.action.isKey()) await ev.action.setTitle("Pick target");
+      if (ev.action.isKey()) await ev.action.setTitle(settings.label ?? "Pick target");
       return;
     }
     service.register(cellId, {
