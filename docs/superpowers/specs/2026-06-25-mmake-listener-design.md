@@ -120,13 +120,19 @@ A small, explicit, versioned surface:
 
 ### 4.1 Identifier resolution
 
-Clients address processes by **`cellId`** = `repoName:target` (the same `id` the `Manager` uses internally, and the second half of a favorite's `path::cellID`). The listener:
+> **⚠️ CORRECTION (supersedes the original text below; the implementation plan's "Identifier model" is authoritative).** The original draft assumed `cellID == repoName:target == Manager id`. That is **false**, verified against Phase 1 code:
+> - **cellID** (`tui/grid.go:cellID`): make → `"<repoName>:<target>"`; npm → `"<repoName>:npm:<target>"` (note the `npm:` infix). `repoName` is path-derived (no colons); npm targets may contain colons.
+> - **processID** (`Manager.Start`: `id := repo.Name + ":" + targetName`): always `"<repoName>:<target>"`, **no** `npm:` infix — so for npm, `processID != cellID`.
+> - Parse a cellID by splitting on the **FIRST** `:` (not last); if the remainder starts with `npm:` it's an npm script. All verbs (`run`/`stop`/`dismiss`) take a **`cellId`**; the listener resolves it and derives `processID = repoName + ":" + target` for `Stop`/`Remove`/state lookups. Clients never send a processID.
 
-1. Splits `cellId` on the **last** `:` into `(repoName, target)`. (Repo names are filesystem-derived directory names; targets are Make targets / npm scripts. The split-on-last-colon rule is documented and matches how `Manager` builds `id = repo.Name + ":" + target`.)
+Clients address actions by **`cellId`**. The listener:
+
+1. Splits `cellId` on the **first** `:` → `repoName` + remainder; if the remainder begins with `npm:` it is an npm script (target = remainder after the prefix), else a Make target (target = remainder).
 2. Looks up `repoName` in its `map[string]*model.Repo`. Miss → `404 not_found`.
-3. Determines `isNpm` from the repo (§4.2). `target` not found in either list → `404 not_found`.
+3. Verifies `target` exists in the matching list (`NpmScripts` for npm, else `MakeTargets`). Not found → `404 not_found`.
+4. Derives `processID = repoName + ":" + target` for any `Manager` Stop/Remove/state call.
 
-`run` accepts either `{"cellId"}` (preferred — what Phase 3 sends) or explicit `{"repo","target"}`. `stop`/`dismiss` take the concrete `{"id"}` (which equals the `cellId`).
+`run`, `stop`, and `dismiss` all accept `{"cellId": "..."}`. The listener owns the cellID→processID mapping so the client only ever deals in cellIDs.
 
 ### 4.2 `isNpm` is server-resolved, never client-trusted
 

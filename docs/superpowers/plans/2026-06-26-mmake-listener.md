@@ -18,6 +18,11 @@
 - The listener binds **`127.0.0.1` only** (`net.Listen("tcp", "127.0.0.1:0")`). Never `0.0.0.0`, never a fixed port.
 - Every changed `process.Manager` behavior is **additive** — do not change existing method signatures or remove the existing `program.Send(ExitMsg{…})` calls. Phase 1's headless-core guarantee (§3.6) must hold: a `nil` program and zero subscribers must work exactly as today.
 - The favorites on-disk format is **frozen** (`path::cellID`). The listener computes enrichment at runtime; it never writes `config.json`.
+- **Identifier model (verified against Phase 1 code — do not deviate):** there are TWO distinct identifiers and they are NOT interchangeable.
+  - **cellID** (the favorites key, `tui/grid.go:cellID`): make target → `"<repoName>:<target>"`; npm script → `"<repoName>:npm:<target>"`. `repoName` is path-derived (`/`-separated, **no colons**); npm targets MAY contain colons (`test:unit`). Therefore parse a cellID by splitting on the **FIRST** `:` to get `repoName`, then if the remainder begins with `npm:` it is an npm script (`isNpm=true`, target = remainder after `npm:`), else a make target (target = remainder).
+  - **processID** (the manager key, `process/manager.go` `Start`: `id := repo.Name + ":" + targetName`): always `"<repoName>:<target>"` with **no** `npm:` infix, for BOTH make and npm. So for an npm favorite, `processID != cellID`.
+  - **Listener verbs (run/stop/dismiss) all take a `cellId`.** The listener resolves it to `(repo, target, isNpm)` and derives `processID = repo.Name + ":" + target`. Run → `mgr.Start(repo, target, isNpm)`; Stop → `mgr.Stop(processID)`; Dismiss → `mgr.Remove(processID)`. Live state for a favorite is `mgr.ProcessState(processID)`, never `ProcessState(cellID)`.
+  - `FavoriteDTO` and `ProcessDTO` both carry `processId` so the Phase 3 client can correlate SSE `state` events (keyed by processID) back to favorite buttons (keyed by cellID).
 - The handshake file path is `<configDir>/listener.json` where `<configDir>` is `$XDG_CONFIG_HOME/mmake` if set else `~/.config/mmake` (must match `config.configDir()` from Phase 1). Mode `0600`. Written atomically (temp + `os.Rename`). Removed on shutdown.
 - Wire protocol is versioned under `/v1/...`; `protocol` integer is `1`.
 - macOS `sed -i` requires the empty-arg form: `sed -i '' -e '...'`.
@@ -212,8 +217,8 @@ Pure data layer: the wire DTOs and the `model.ProcessState` ↔ string mapping. 
 - Create test: `listener/dto_test.go`
 
 **Interfaces:**
-- `type ProcessDTO struct { ID, Repo, Target, Command, State string; ExitCode int; StartedAt time.Time }` with JSON tags `id,repo,target,command,state,exitCode,startedAt`.
-- `type FavoriteDTO struct { CellID, Path, Repo, Target, Label, Description string; IsNpm bool; Category string; Resolves bool; State string }` with matching json tags (`cellId`,`path`,`repo`,`target`,`label`,`description`,`isNpm`,`category`,`resolves`,`state`).
+- `type ProcessDTO struct { ID, Repo, Target, Command, State string; ExitCode int; StartedAt time.Time }` with JSON tags `id,repo,target,command,state,exitCode,startedAt`. `ID` is the **processID** (`repoName:target`, no npm infix), i.e. the key from `mgr.ProcessIDs()`.
+- `type FavoriteDTO struct { CellID, ProcessID, Path, Repo, Target, Label, Description string; IsNpm bool; Category string; Resolves bool; State string }` with matching json tags (`cellId`,`processId`,`path`,`repo`,`target`,`label`,`description`,`isNpm`,`category`,`resolves`,`state`). `CellID` is the favorites key (may contain the `npm:` infix); `ProcessID` is the derived manager key (`repoName:target`); the Phase 3 client uses `ProcessID` to match SSE `state` events to this favorite.
 - `func stateString(s model.ProcessState) string` → `idle|running|exited|failed`.
 - `type apiError struct { Code, Message string }` + helper `errBody(code, msg string)` returning `map[string]any{"error":…}`.
 
@@ -268,7 +273,8 @@ The transport-agnostic brain. No HTTP yet — methods that the handlers will cal
 **Interfaces:**
 - `type Listener struct { mgr *process.Manager; repos map[string]*model.Repo; cfg config.Config; token string; ... }`
 - `func New(mgr *process.Manager, repos []model.Repo, cfg config.Config) *Listener` — builds the `repoName → *model.Repo` index.
-- `func (l *Listener) resolve(cellID string) (repo *model.Repo, target string, isNpm bool, err error)` — split on **last** `:`, look up repo, find target in `MakeTargets` (make wins) else `NpmScripts` (→ isNpm true), else `errNotFound`.
+- `func (l *Listener) resolve(cellID string) (repo *model.Repo, target string, isNpm bool, err error)` — parse per the Identifier model in Global Constraints: split on the **FIRST** `:` → `repoName` + remainder; look up `repoName` in the index (else `errNotFound`); if the remainder begins with `npm:`, `isNpm=true` and `target = remainder[len("npm:"):]`, else `isNpm=false` and `target = remainder`; verify the target exists in `NpmScripts` (npm) or `MakeTargets` (make) respectively, else `errNotFound`. Do NOT split on the last `:` (npm targets may contain colons) and do NOT "try make then npm" (the `npm:` infix is authoritative).
+- `func (l *Listener) processID(repoName, target string) string` — returns `repoName + ":" + target` (the manager key). Verbs use this for Stop/Dismiss/state.
 - `func (l *Listener) processes() ([]ProcessDTO, int, int)` — from `mgr.ProcessIDs()` + `mgr.Get(id)` + counts.
 - `func (l *Listener) favorites() []FavoriteDTO` — from `cfg.Favorites` (parse `path::cellID`), enriched by the repo index (label/description/isNpm/category/resolves) and live `mgr.ProcessState`.
 - Sentinel errors: `errNotFound`, `errAlreadyRunning`, `errBadRequest` (map to codes in Task 4).
@@ -297,7 +303,7 @@ func fixtureRepos() []model.Repo {
 	}}
 }
 
-func TestResolveMakeTargetWinsOverNpm(t *testing.T) {
+func TestResolveMakeTarget(t *testing.T) {
 	l := New(process.NewManager(nil), fixtureRepos(), config.Config{})
 	repo, target, isNpm, err := l.resolve("server:run-server")
 	if err != nil || repo.Name != "server" || target != "run-server" || isNpm {
@@ -305,11 +311,24 @@ func TestResolveMakeTargetWinsOverNpm(t *testing.T) {
 	}
 }
 
-func TestResolveNpmScript(t *testing.T) {
+func TestResolveNpmScriptByInfix(t *testing.T) {
+	// npm cellIDs carry the "npm:" infix: "<repo>:npm:<script>".
 	l := New(process.NewManager(nil), fixtureRepos(), config.Config{})
-	_, _, isNpm, err := l.resolve("server:build")
-	if err != nil || !isNpm {
-		t.Fatalf("isNpm=%v err=%v", isNpm, err)
+	repo, target, isNpm, err := l.resolve("server:npm:build")
+	if err != nil || repo.Name != "server" || target != "build" || !isNpm {
+		t.Fatalf("got repo=%v target=%q isNpm=%v err=%v", repo, target, isNpm, err)
+	}
+}
+
+func TestResolveNpmScriptWithColonInName(t *testing.T) {
+	// npm script names may contain colons; only the FIRST ":" splits repo
+	// and the "npm:" prefix marks it npm. Add such a script to the fixture.
+	repos := fixtureRepos()
+	repos[0].NpmScripts = append(repos[0].NpmScripts, model.NpmScript{Name: "test:unit", Command: "vitest"})
+	l := New(process.NewManager(nil), repos, config.Config{})
+	repo, target, isNpm, err := l.resolve("server:npm:test:unit")
+	if err != nil || repo.Name != "server" || target != "test:unit" || !isNpm {
+		t.Fatalf("got repo=%v target=%q isNpm=%v err=%v", repo, target, isNpm, err)
 	}
 }
 
@@ -320,10 +339,18 @@ func TestResolveUnknownRepo(t *testing.T) {
 	}
 }
 
+func TestProcessIDHasNoNpmInfix(t *testing.T) {
+	l := New(process.NewManager(nil), fixtureRepos(), config.Config{})
+	if got := l.processID("server", "build"); got != "server:build" {
+		t.Fatalf("processID = %q, want server:build (no npm infix)", got)
+	}
+}
+
 func TestFavoritesEnrichment(t *testing.T) {
 	cfg := config.Config{Favorites: []string{
-		"server::server:run-server", // resolves
-		"server::server:ghost",       // does not resolve
+		"server::server:run-server", // make, resolves
+		"server::server:npm:build",  // npm, resolves
+		"server::server:ghost",      // does not resolve
 	}}
 	l := New(process.NewManager(nil), fixtureRepos(), cfg)
 	favs := l.favorites()
@@ -331,8 +358,11 @@ func TestFavoritesEnrichment(t *testing.T) {
 	for _, f := range favs {
 		byID[f.CellID] = f
 	}
-	if f := byID["server:run-server"]; !f.Resolves || f.IsNpm || f.Description != "Run it" {
+	if f := byID["server:run-server"]; !f.Resolves || f.IsNpm || f.Description != "Run it" || f.ProcessID != "server:run-server" {
 		t.Fatalf("run-server enrichment wrong: %+v", f)
+	}
+	if f := byID["server:npm:build"]; !f.Resolves || !f.IsNpm || f.Target != "build" || f.ProcessID != "server:build" {
+		t.Fatalf("npm build enrichment wrong (ProcessID must drop the npm infix): %+v", f)
 	}
 	if f := byID["server:ghost"]; f.Resolves {
 		t.Fatalf("ghost should not resolve: %+v", f)
@@ -343,14 +373,15 @@ func TestFavoritesEnrichment(t *testing.T) {
 Run: `go test ./listener/ -run 'Resolve|Favorites'` → compile failure.
 
 - [ ] **Step 2: Implement `listener/listener.go`.** Notes:
-  - Split `cellID` on the **last** `:` (`strings.LastIndex`).
-  - `favorites()`: iterate `cfg.Favorites`; `parseFav` is unexported in `config`, so split on `"::"` here (the separator is part of the frozen format — document the literal), or add an exported `config.ParseFav` in a tiny follow-up if cleaner. Prefer splitting locally to avoid touching Phase 1 `config` API. Derive `repo`/`target` from the cellID via the same last-`:` rule; `resolves` = repo found AND target found.
-  - `category` = `model.CategoryName(t.Category)` when the target is a Make target, else `""`.
-  - `state` = `stateString(l.mgr.ProcessState(cellID))`.
-- Add `runByCellID`, `stop`, `dismiss` methods that call the manager and map errors:
-  - `runByCellID(cellID)`: `resolve` → `mgr.Start(repo, target, isNpm)`; if the error string indicates already-running, return `errAlreadyRunning`. (Manager returns a formatted error; detect via `strings.Contains(err.Error(), "already running")` — documented coupling, or compare to a sentinel if Phase 1 exposes one. It does not, so string-match and add a code comment.)
-  - `stop(id)`: `mgr.Stop(id)` (no-op on unknown is fine).
-  - `dismiss(id)`: `mgr.Remove(id)`.
+  - Parse `cellID` per the Identifier model (Global Constraints): split on the **FIRST** `:` (`strings.Index`) for `repoName`; if the remainder has prefix `"npm:"` it is npm (target = remainder after the prefix), else make (target = remainder). Never `strings.LastIndex`.
+  - `favorites()`: iterate `cfg.Favorites`; `parseFav` is unexported in `config`, so split each entry on the FIRST `"::"` here (`strings.Index`; the `::` separator is part of the frozen format — document the literal). The right side is the cellID; derive `repo`/`target`/`isNpm` via the same first-`:`+`npm:` rule; `resolves` = repo found AND target found in the matching list. Set `ProcessID = repoName + ":" + target` (NO npm infix) for every entry (even unresolved — best-effort from the parsed cellID).
+  - `category` = `model.CategoryName(t.Category)` when it's a resolved Make target, else `""`.
+  - `state` = `stateString(l.mgr.ProcessState(processID))` — use the **processID**, never the cellID (they differ for npm).
+- Add `runByCellID`, `stopByCellID`, `dismissByCellID` methods that resolve the cellID, derive the processID, call the manager, and map errors:
+  - `runByCellID(cellID)`: `resolve` → `mgr.Start(repo, target, isNpm)`; if the error string indicates already-running, return `errAlreadyRunning`. (Manager returns a formatted error; detect via `strings.Contains(err.Error(), "already running")` — documented coupling; Phase 1 exposes no sentinel, so string-match and add a code comment.)
+  - `stopByCellID(cellID)`: `resolve` → `mgr.Stop(processID)` (no-op on unknown processID is fine).
+  - `dismissByCellID(cellID)`: `resolve` → `mgr.Remove(processID)`.
+  - Rationale: all three verbs take a cellID (what the Phase 3 client has from favorites); the listener owns the cellID→processID mapping so the client never has to.
 
 - [ ] **Step 3:** `go test ./listener/ -count=1` green. `go vet ./...`. Commit:
 
@@ -452,7 +483,7 @@ func TestFavoritesEndpoint(t *testing.T) {
 
 Run: `go test ./listener/ -run 'Ping|Run|Favorites'` → compile failure.
 
-- [ ] **Step 2: Implement `listener/http.go`.** Use `http.NewServeMux` with patterns like `mux.HandleFunc("POST /v1/run", …)`. Auth middleware wraps the mux. `/v1/ping` returns `{"name":"mmake","version":Version,"pid":os.Getpid(),"protocol":1}` (define a package `Version` const or accept it via `New`; simplest: a package-level `const Protocol = 1` and a `version` string set from `main` via a field — keep it a field `l.version`). JSON-encode all responses; set `Content-Type: application/json`.
+- [ ] **Step 2: Implement `listener/http.go`.** Use `http.NewServeMux` with patterns like `mux.HandleFunc("POST /v1/run", …)`. Auth middleware wraps the mux. The three verb endpoints (`/v1/run`, `/v1/stop`, `/v1/dismiss`) all accept the SAME body `{"cellId": "<cellID>"}` and call `runByCellID`/`stopByCellID`/`dismissByCellID` respectively (the listener maps cellID→processID internally; the client only ever sends cellIDs). A missing/empty `cellId` → `errBadRequest` (400). On success return `200` with the affected favorite's current `ProcessDTO`/state (or `{"ok":true,"processId":"…"}` for stop/dismiss). `/v1/ping` returns `{"name":"mmake","version":Version,"pid":os.Getpid(),"protocol":1}` (define a package `Version` const or accept it via `New`; simplest: a package-level `const Protocol = 1` and a `version` string set from `main` via a field — keep it a field `l.version`). JSON-encode all responses; set `Content-Type: application/json`.
 
   `/v1/events` (SSE): set `Content-Type: text/event-stream`, `Cache-Control: no-cache`, `Connection: keep-alive`; flush after each write; on connect call `l.mgr.Subscribe(16)`, write a `snapshot` event from `l.processes()`, then loop: on each `StateChange` write a `state` event, plus a 15s keep-alive `:` comment via a `time.Ticker`; exit and `cancel()` when `r.Context().Done()`. Use `http.NewResponseController(w).Flush()` (Go 1.20+) for flushing.
 
