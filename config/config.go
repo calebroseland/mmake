@@ -14,26 +14,39 @@ const configFile = "config.json"
 // e.g. "mattermost/server::mattermost/server:run-server"
 const favSep = "::"
 
-// Config holds all persisted DevDash state.
+// Root is a scan target: a directory plus its classification.
+type Root struct {
+	Path string `json:"path"`
+	Kind string `json:"kind,omitempty"` // "internal" | "sibling" | "plugin"
+}
+
+// Config holds all persisted mmake state.
 type Config struct {
 	FavsOnly  bool     `json:"favsOnly,omitempty"`
 	Depth     int      `json:"depth,omitempty"`
+	Preset    string   `json:"preset,omitempty"`
+	Roots     []Root   `json:"roots,omitempty"`
 	Favorites []string `json:"favorites,omitempty"`
 }
 
-// configDir returns ~/.config/devdash (or $XDG_CONFIG_HOME/devdash).
-func configDir() string {
+// configDir returns ~/.config/mmake (or $XDG_CONFIG_HOME/mmake).
+func configDir() string { return resolveConfigDir("mmake") }
+
+// oldConfigDir returns the legacy ~/.config/devdash path for migration reads.
+func oldConfigDir() string { return resolveConfigDir("devdash") }
+
+func resolveConfigDir(app string) string {
 	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
-		return filepath.Join(xdg, "devdash")
+		return filepath.Join(xdg, app)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(home, ".config", "devdash")
+	return filepath.Join(home, ".config", app)
 }
 
-// configPath ignores the root parameter — config always lives in ~/.config/devdash/.
+// configPath ignores the root parameter — config always lives in ~/.config/mmake/.
 func configPath(_ string) string {
 	dir := configDir()
 	if dir == "" {
@@ -47,12 +60,18 @@ func Load(root string) Config {
 	if path == "" {
 		return Config{}
 	}
-
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return Config{}
+		// Fall back to the legacy ~/.config/devdash/config.json (read-only migration).
+		oldDir := oldConfigDir()
+		if oldDir == "" {
+			return Config{}
+		}
+		data, err = os.ReadFile(filepath.Join(oldDir, configFile))
+		if err != nil {
+			return Config{}
+		}
 	}
-
 	var c Config
 	if err := json.Unmarshal(data, &c); err != nil {
 		return Config{}
