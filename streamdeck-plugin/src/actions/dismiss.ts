@@ -1,8 +1,9 @@
-import streamDeck, { action, SingletonAction, type KeyDownEvent, type SendToPluginEvent, type WillAppearEvent, type WillDisappearEvent } from "@elgato/streamdeck";
+import streamDeck, { action, SingletonAction, type DidReceiveSettingsEvent, type KeyDownEvent, type SendToPluginEvent, type WillAppearEvent, type WillDisappearEvent } from "@elgato/streamdeck";
 import type { JsonValue } from "@elgato/utils";
 import { buildFavoriteItems } from "../client/favoriteItems.js";
 import { service } from "../state/service.js";
 import { applyVisual } from "../visual.js";
+import { syncRegistration } from "./registration.js";
 
 type Settings = { cellId?: string; label?: string };
 
@@ -30,6 +31,10 @@ export class DismissAction extends SingletonAction<Settings> {
       applyVisual: (s) => applyVisual(ev.action, s),
     });
     await service.ensureConnected();
+  }
+
+  override onDidReceiveSettings(ev: DidReceiveSettingsEvent<Settings>): void {
+    syncRegistration(ev.action, undefined, ev.payload.settings.cellId);
   }
 
   override onWillDisappear(ev: WillDisappearEvent<Settings>): void {

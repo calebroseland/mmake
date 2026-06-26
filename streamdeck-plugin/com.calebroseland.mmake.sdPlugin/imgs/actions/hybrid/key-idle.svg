@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" width="72" height="72">
+  <rect width="72" height="72" rx="8" fill="#1a1a1a"/>
+  <!-- Play triangle (left) -->
+  <polygon points="8,18 32,36 8,54" fill="#4caf50"/>
+  <!-- Stop square (right) -->
+  <rect x="38" y="18" width="26" height="36" rx="4" fill="#f44336"/>
+  <text x="36" y="68" font-family="monospace" font-size="9" fill="#888" text-anchor="middle">HYBRID</text>
+</svg>

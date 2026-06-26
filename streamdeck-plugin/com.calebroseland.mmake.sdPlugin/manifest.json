@@ -82,6 +82,25 @@
 					"Name": "Dismissed"
 				}
 			]
+		},
+		{
+			"UUID": "com.calebroseland.mmake.hybrid",
+			"Name": "Hybrid",
+			"Icon": "imgs/actions/hybrid/icon",
+			"Tooltip": "Single press = run, double press = stop, hold = dismiss.",
+			"Controllers": ["Keypad"],
+			"PropertyInspectorPath": "ui/inspector.html",
+			"DisableAutomaticStates": true,
+			"States": [
+				{
+					"Image": "imgs/actions/hybrid/key-idle",
+					"Name": "Idle"
+				},
+				{
+					"Image": "imgs/actions/hybrid/key-running",
+					"Name": "Running"
+				}
+			]
 		}
 	]
 }
