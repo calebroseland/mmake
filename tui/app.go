@@ -193,8 +193,15 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case process.StartedMsg:
-		// Process started (e.g. listener-originated) — trigger re-render so the
-		// grid state indicator updates promptly, mirroring ExitMsg handling.
+		// Process started (including listener/Stream Deck-originated) — focus its
+		// log tab, mirroring executeAtCursor's behavior on a TUI-initiated start so
+		// a remotely-launched target surfaces immediately. Idempotent for TUI
+		// starts, which already focused the tab synchronously.
+		a.focusedProc = msg.ProcessID
+		a.logPanel.SetProcess(msg.ProcessID)
+		a.logVisible = true
+		a.logPanel.SetSize(a.width, a.logPanelHeight())
+		a.focus = FocusLog
 		return a, nil
 
 	case tea.MouseMsg:
