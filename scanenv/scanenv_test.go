@@ -66,3 +66,26 @@ func TestResolvePresetFlagBeatsConfig(t *testing.T) {
 		t.Fatalf("preset base = %q, want %q", env.Base, filepath.Dir(dir))
 	}
 }
+
+func TestFindMattermostRootSearchesDown(t *testing.T) {
+	// Happy path: container/ has a child mm/ with server/ and webapp/.
+	container := t.TempDir()
+	mmDir := filepath.Join(container, "mm")
+	os.MkdirAll(filepath.Join(mmDir, "server"), 0o755)
+	os.MkdirAll(filepath.Join(mmDir, "webapp"), 0o755)
+
+	got, ok := FindMattermostRoot(container)
+	if !ok {
+		t.Fatalf("FindMattermostRoot(%q) returned ok=false, want true", container)
+	}
+	if got != mmDir {
+		t.Fatalf("FindMattermostRoot(%q) = %q, want %q", container, got, mmDir)
+	}
+
+	// Sad path: container with no mm-root child returns ("", false).
+	empty := t.TempDir()
+	os.MkdirAll(filepath.Join(empty, "notmm", "server"), 0o755) // missing webapp
+	if _, ok := FindMattermostRoot(empty); ok {
+		t.Fatalf("FindMattermostRoot(%q) returned ok=true, want false for non-mm child", empty)
+	}
+}

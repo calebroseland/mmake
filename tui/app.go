@@ -90,9 +90,13 @@ type App struct {
 	rescan      func(depth int) ([]model.Repo, error) // re-discovery closure
 	subPkgDepth int                                   // sub-package scan depth (1-4, default 2)
 
+	// Persisted config fields (non-lossy saves)
+	preset   string        // resolved preset (e.g. "mattermost"), "" for generic
+	cfgRoots []config.Root // roots from the loaded config, preserved across saves
+
 }
 
-func NewApp(repos []model.Repo, mgr *process.Manager, base string, depth int, rescan func(depth int) ([]model.Repo, error)) *App {
+func NewApp(repos []model.Repo, mgr *process.Manager, base string, depth int, rescan func(depth int) ([]model.Repo, error), preset string) *App {
 	// Pre-build grid cells
 	cells := make([][]GridCell, len(repos))
 	for i := range repos {
@@ -131,6 +135,8 @@ func NewApp(repos []model.Repo, mgr *process.Manager, base string, depth int, re
 		gridSearchInput:   si,
 		gridSearching:     false,
 		logPanel:          NewLogPanel(),
+		preset:            preset,
+		cfgRoots:          cfg.Roots,
 	}
 
 	// If favs-only was persisted, rescan with targeted paths instead of depth
@@ -1220,6 +1226,8 @@ func (a *App) saveConfig() {
 	config.Save("", config.Config{
 		FavsOnly:  a.showOnlyFavorites,
 		Depth:     a.subPkgDepth,
+		Preset:    a.preset,
+		Roots:     a.cfgRoots,
 		Favorites: config.BuildFavorites(a.favorites, relPaths),
 	})
 }
@@ -1950,8 +1958,8 @@ func (a *App) renderHelp() string {
 	return lipgloss.Place(a.width, a.height, lipgloss.Center, lipgloss.Center, help)
 }
 
-func Run(repos []model.Repo, mgr *process.Manager, base string, depth int, rescan func(depth int) ([]model.Repo, error)) error {
-	app := NewApp(repos, mgr, base, depth, rescan)
+func Run(repos []model.Repo, mgr *process.Manager, base string, depth int, rescan func(depth int) ([]model.Repo, error), preset string) error {
+	app := NewApp(repos, mgr, base, depth, rescan, preset)
 
 	p := tea.NewProgram(
 		app,

@@ -119,7 +119,7 @@ func main() {
 		}()
 	}
 
-	if err := tui.Run(repos, mgr, env.Base, opts.Depth, env.Rescan); err != nil {
+	if err := tui.Run(repos, mgr, env.Base, opts.Depth, env.Rescan, env.Preset); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}

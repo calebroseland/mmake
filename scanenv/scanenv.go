@@ -23,6 +23,7 @@ type Env struct {
 	Base     string                                // favorites relative-path anchor
 	Rescan   func(depth int) ([]model.Repo, error) // re-discovery for the chosen mode
 	Warnings []string                              // startup warnings (e.g. unknown preset)
+	Preset   string                                // resolved preset name (e.g. "mattermost"), or "" for generic
 }
 
 // Resolve applies the precedence rule: opts.Preset > cfg.Preset > opts.Roots >
@@ -35,6 +36,7 @@ func Resolve(cfg config.Config, opts Options) Env {
 
 	if preset == "mattermost" {
 		if env, ok := mattermostEnv(opts.CWD); ok {
+			env.Preset = "mattermost"
 			return env
 		}
 		// Fall through to generic if no mm root found, but warn.
@@ -135,6 +137,8 @@ func absPath(p string) string {
 
 // FindMattermostRoot walks up from start looking for a dir containing both
 // server/ and webapp/. Ported from the original devdash main.go.
+// If no match is found by walking up, it also checks immediate children of
+// start (one level down), returning the first child that is an mm root.
 func FindMattermostRoot(start string) (string, bool) {
 	if isMMRoot(start) {
 		return start, true
@@ -149,6 +153,20 @@ func FindMattermostRoot(start string) (string, bool) {
 			return parent, true
 		}
 		dir = parent
+	}
+	// One-level-down search: check immediate children of start.
+	entries, err := os.ReadDir(start)
+	if err != nil {
+		return "", false
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		child := filepath.Join(start, e.Name())
+		if isMMRoot(child) {
+			return child, true
+		}
 	}
 	return "", false
 }
