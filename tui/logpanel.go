@@ -78,6 +78,22 @@ func (lp *LogPanel) SetProcess(id string) {
 	lp.logSearching = false
 	lp.logSearchQuery = ""
 	lp.logLevel = 0
+	if lp.ready {
+		lp.viewport.SetContent("")
+	}
+}
+
+// Clear resets all log panel state and clears the viewport content.
+// Called when the focused process is dismissed or the panel is hidden.
+func (lp *LogPanel) Clear() {
+	lp.processID = ""
+	lp.autoScroll = true
+	lp.logLevel = 0
+	lp.logSearchQuery = ""
+	lp.logSearching = false
+	if lp.ready {
+		lp.viewport.SetContent("")
+	}
 }
 
 // UpdateContent sets the log panel content from a captured tmux pane string.

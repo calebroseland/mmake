@@ -921,6 +921,15 @@ func (a *App) dismissProcess() {
 		a.logPanel.inputting = false
 		a.logVisible = false
 		a.focus = FocusGrid
+		a.logPanel.Clear()
+	}
+
+	// Also close and clear if no processes remain at all (e.g. closing the last tab)
+	if len(a.procMgr.ProcessIDs()) == 0 {
+		a.focusedProc = ""
+		a.logVisible = false
+		a.focus = FocusGrid
+		a.logPanel.Clear()
 	}
 }
 
