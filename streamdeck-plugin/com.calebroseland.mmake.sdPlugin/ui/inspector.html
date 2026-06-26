@@ -7,10 +7,23 @@
   <body>
     <sdpi-item label="Target">
       <sdpi-select
+        id="favoritesSelect"
         setting="cellId"
         datasource="getFavorites"
         loading="Loading favorites…"
       ></sdpi-select>
     </sdpi-item>
+    <sdpi-item label="&#8203;">
+      <sdpi-button id="refreshBtn" @click="refreshFavorites()">Refresh</sdpi-button>
+    </sdpi-item>
+    <script>
+      function refreshFavorites() {
+        var sel = document.getElementById("favoritesSelect");
+        if (sel && typeof sel.refresh === "function") {
+          sel.refresh();
+        }
+      }
+      document.getElementById("refreshBtn").addEventListener("click", refreshFavorites);
+    </script>
   </body>
 </html>

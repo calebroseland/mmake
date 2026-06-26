@@ -74,3 +74,15 @@ describe("processIdForCell", () => {
     expect(processIdForCell("webapp:npm:test:unit")).toBe("webapp:test:unit");
   });
 });
+
+describe("titleForCell", () => {
+  it("strips repo prefix for a make cellId", async () => {
+    const { titleForCell } = await import("./favorites.js");
+    expect(titleForCell("server:run-server")).toBe("run-server");
+  });
+
+  it("strips repo prefix and npm infix for an npm cellId with colon-containing target", async () => {
+    const { titleForCell } = await import("./favorites.js");
+    expect(titleForCell("webapp:npm:test:unit")).toBe("test:unit");
+  });
+});

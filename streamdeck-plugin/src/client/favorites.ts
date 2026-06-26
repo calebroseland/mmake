@@ -33,6 +33,19 @@ export function processIdForCell(cellId: string): string {
   return parseCellId(cellId).processId;
 }
 
+/**
+ * Derive a concise Stream Deck key title from a cellId.
+ * Strips the repository prefix (first segment before ":") so only the
+ * target name is shown on the key face.
+ *
+ * Examples:
+ *   "server:run-server"     → "run-server"
+ *   "webapp:npm:test:unit"  → "test:unit"  (npm infix also stripped)
+ */
+export function titleForCell(cellId: string): string {
+  return parseCellId(cellId).target;
+}
+
 export async function readFavorites(): Promise<Favorite[]> {
   try {
     const raw = await readFile(favoritesPath(), "utf-8");

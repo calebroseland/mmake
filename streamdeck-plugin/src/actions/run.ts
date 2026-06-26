@@ -1,6 +1,7 @@
 import streamDeck, { action, SingletonAction, type DidReceiveSettingsEvent, type KeyDownEvent, type SendToPluginEvent, type WillAppearEvent, type WillDisappearEvent } from "@elgato/streamdeck";
 import type { JsonValue } from "@elgato/utils";
 import { buildFavoriteItems } from "../client/favoriteItems.js";
+import { titleForCell } from "../client/favorites.js";
 import { service } from "../state/service.js";
 import { applyVisual } from "../visual.js";
 import { clearRegistration, syncRegistration } from "./registration.js";
@@ -25,13 +26,16 @@ export class RunAction extends SingletonAction<Settings> {
       if (ev.action.isKey()) await ev.action.setTitle(label ?? "Pick target");
       return;
     }
+    if (ev.action.isKey()) await ev.action.setTitle(titleForCell(cellId));
     syncRegistration(ev.action, (s) => applyVisual(ev.action, s), cellId);
   }
 
   override onDidReceiveSettings(ev: DidReceiveSettingsEvent<Settings>): void {
     const { cellId, label } = ev.payload.settings;
     syncRegistration(ev.action, (s) => applyVisual(ev.action, s), cellId);
-    if (!cellId && ev.action.isKey()) {
+    if (cellId) {
+      if (ev.action.isKey()) void ev.action.setTitle(titleForCell(cellId));
+    } else if (ev.action.isKey()) {
       void ev.action.setTitle(label ?? "Pick target");
     }
   }

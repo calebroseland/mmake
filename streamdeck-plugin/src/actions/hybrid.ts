@@ -22,6 +22,7 @@ import streamDeck, {
 } from "@elgato/streamdeck";
 import type { JsonValue } from "@elgato/utils";
 import { buildFavoriteItems } from "../client/favoriteItems.js";
+import { titleForCell } from "../client/favorites.js";
 import { GestureRecognizer } from "../gesture.js";
 import { service } from "../state/service.js";
 import { applyVisual } from "../visual.js";
@@ -60,6 +61,7 @@ export class HybridAction extends SingletonAction<Settings> {
       if (ev.action.isKey()) await ev.action.setTitle(label ?? "Pick target");
       return;
     }
+    if (ev.action.isKey()) await ev.action.setTitle(titleForCell(cellId));
     syncRegistration(ev.action, (s) => applyVisual(ev.action, s), cellId);
   }
 
@@ -67,7 +69,9 @@ export class HybridAction extends SingletonAction<Settings> {
     const { cellId, label } = ev.payload.settings;
     // syncRegistration now owns prev→next tracking; it unregisters old + registers new.
     syncRegistration(ev.action, (s) => applyVisual(ev.action, s), cellId);
-    if (!cellId && ev.action.isKey()) {
+    if (cellId) {
+      if (ev.action.isKey()) void ev.action.setTitle(titleForCell(cellId));
+    } else if (ev.action.isKey()) {
       void ev.action.setTitle(label ?? "Pick target");
     }
   }
