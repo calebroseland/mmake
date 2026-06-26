@@ -226,7 +226,12 @@ func (m *Manager) startProcess(id, repoName, targetName, cmdStr, dir string) err
 	// Lock is NOT held here — safe to call emit (which takes RLock internally).
 	m.emit(StateChange{ProcessID: id, State: model.ProcessRunning})
 	if program != nil {
-		program.Send(StartedMsg{ProcessID: id})
+		// Start is called synchronously from the TUI's bubbletea Update loop
+		// (executeAtCursor → Start → startProcess). Calling program.Send from
+		// that goroutine blocks forever once the message channel is full
+		// (mouse-cell-motion floods it), since the Update loop is the only
+		// drainer. Send from a separate goroutine — the bubbletea-safe pattern.
+		go program.Send(StartedMsg{ProcessID: id})
 	}
 
 	// Poll to detect when the main command exits.
