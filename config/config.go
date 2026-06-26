@@ -100,7 +100,26 @@ func Save(root string, c Config) error {
 		return err
 	}
 
-	return os.WriteFile(path, data, 0644)
+	// Write atomically: a temp file + rename, so a concurrent reader never
+	// observes a torn/empty file and a crash mid-write can't truncate the
+	// config (which previously could leave it as "{}" / wipe favorites).
+	tmp, err := os.CreateTemp(filepath.Dir(path), configFile+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName) // no-op once renamed; cleans up on error
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmpName, 0644); err != nil {
+		return err
+	}
+	return os.Rename(tmpName, path)
 }
 
 // parseFav splits a "path::id" string into (path, id).
