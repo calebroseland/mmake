@@ -14,7 +14,6 @@
 
 import type { Action } from "@elgato/streamdeck";
 import { service } from "../state/service.js";
-import { applyVisual as applyVisualFn } from "../visual.js";
 
 /** actionId → currently-registered cellId */
 const registered = new Map<string, string>();
@@ -66,15 +65,4 @@ export function clearRegistration(actionId: string): void {
  */
 export function currentCellId(actionId: string): string | undefined {
   return registered.get(actionId);
-}
-
-/**
- * Convenience wrapper: same as syncRegistration but builds the applyVisual
- * callback from the action object automatically.
- */
-export function syncRegistrationForAction(
-  action: Action,
-  nextCellId?: string,
-): void {
-  syncRegistration(action, (s) => applyVisualFn(action, s), nextCellId);
 }

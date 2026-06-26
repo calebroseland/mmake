@@ -93,6 +93,12 @@ export class HybridAction extends SingletonAction<Settings> {
   }
 
   override onKeyUp(ev: KeyUpEvent<Settings>): void {
+    // Mirror onKeyDown's guard: with no target, onKeyDown alerted and never
+    // armed a gesture, so don't arm one here either (avoids a stray recognizer
+    // + a second redundant alert when the single-tap timer fires).
+    if (!currentCellId(ev.action.id)) {
+      return;
+    }
     this.getOrCreateRecognizer(ev.action.id, ev.action).up();
   }
 
