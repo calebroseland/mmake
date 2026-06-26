@@ -199,4 +199,36 @@ describe("ListenerClient", () => {
     expect(res.unavailable).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("stopAll: POSTs with Bearer token and returns {ok:true} when available", async () => {
+    mockReadHandshake = async () => ({ ...MOCK_HANDSHAKE });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(pingOk())
+      .mockResolvedValueOnce(makeResponse(200, { ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { ListenerClient } = await import("./listener.js");
+    const res = await new ListenerClient().stopAll();
+    expect(res.ok).toBe(true);
+
+    const calls = fetchMock.mock.calls;
+    const stopAllCall = calls[calls.length - 1] as [string, RequestInit];
+    const [url, init] = stopAllCall;
+    expect(url).toBe("http://127.0.0.1:9999/v1/stop-all");
+    const headers = init.headers as Record<string, string>;
+    expect(headers["Authorization"]).toBe("Bearer test-token-abc");
+  });
+
+  it("stopAll: returns {ok:false, unavailable:true} when not-running and does NOT fetch", async () => {
+    mockReadHandshake = async () => null;
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { ListenerClient } = await import("./listener.js");
+    const res = await new ListenerClient().stopAll();
+    expect(res.ok).toBe(false);
+    expect(res.unavailable).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

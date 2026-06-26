@@ -69,6 +69,23 @@ export class ListenerClient {
     return this.postVerb("/v1/stop", cellId);
   }
 
+  async stopAll(): Promise<{ ok: boolean; unavailable?: boolean }> {
+    const avail = await this.resolve();
+    if (avail.status !== "available") {
+      return { ok: false, unavailable: true };
+    }
+
+    const { url, token } = avail.handshake;
+    try {
+      const res = await this.authedFetch(url, "/v1/stop-all", token, {
+        method: "POST",
+      });
+      return { ok: res.status === 200 };
+    } catch {
+      return { ok: false };
+    }
+  }
+
   async dismiss(cellId: string): Promise<{ ok: boolean; unavailable?: boolean }> {
     return this.postVerb("/v1/dismiss", cellId);
   }

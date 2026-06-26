@@ -266,7 +266,27 @@ Remove a target from the manager entirely (clears it from the process list).
 
 ---
 
-### 5.7 `GET /v1/events`
+### 5.7 `POST /v1/stop-all`
+
+Stop all currently running processes at once. Equivalent to pressing Ctrl+X in
+the TUI. The request body must be empty (or omitted); no `cellId` is required.
+
+**Request body:** empty (no body required).
+
+**Response `200 OK`:**
+
+```json
+{ "ok": true }
+```
+
+This endpoint always returns `200 OK` as long as the bearer token is valid — it
+is a best-effort broadcast stop with no per-process error reporting.
+
+**Error responses:** `401` (missing/invalid bearer token only).
+
+---
+
+### 5.8 `GET /v1/events`
 
 Server-Sent Events stream. The connection stays open until the client
 disconnects or mmake exits.

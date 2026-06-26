@@ -124,6 +124,39 @@ func TestRunMissingCellIdIs400(t *testing.T) {
 	}
 }
 
+func TestStopAllEndpoint(t *testing.T) {
+	srv := httptest.NewServer(newTestListener().handler())
+	defer srv.Close()
+
+	// With token → 200 {"ok":true}
+	req, _ := http.NewRequest("POST", srv.URL+"/v1/stop-all", nil)
+	req.Header.Set("Authorization", "Bearer secret")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("with token: got %d want 200", resp.StatusCode)
+	}
+	var body map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if body["ok"] != true {
+		t.Fatalf("stop-all body=%v", body)
+	}
+
+	// Without token → 401
+	req2, _ := http.NewRequest("POST", srv.URL+"/v1/stop-all", nil)
+	resp2, err := http.DefaultClient.Do(req2)
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	if resp2.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("no token: got %d want 401", resp2.StatusCode)
+	}
+}
+
 func TestSSESnapshotEvent(t *testing.T) {
 	srv := httptest.NewServer(newTestListener().handler())
 	defer srv.Close()

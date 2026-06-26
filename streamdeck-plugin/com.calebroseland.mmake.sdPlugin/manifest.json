@@ -101,6 +101,18 @@
 					"Name": "Running"
 				}
 			]
+		},
+		{
+			"UUID": "com.calebroseland.mmake.stopall",
+			"Name": "Stop All",
+			"Icon": "imgs/actions/stopall/icon",
+			"Tooltip": "Stop all running mmake processes.",
+			"Controllers": ["Keypad"],
+			"States": [
+				{
+					"Image": "imgs/actions/stopall/key"
+				}
+			]
 		}
 	]
 }

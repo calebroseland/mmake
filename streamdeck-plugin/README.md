@@ -35,10 +35,11 @@ automatically by the Stream Deck host.
 
 ---
 
-## The Three Actions
+## The Actions
 
-All three actions share the same Property Inspector. You configure one favorite
-(by `cellId`) per button.
+Run, Stop, Dismiss, and Hybrid all share the same Property Inspector; you
+configure one favorite (by `cellId`) per button. Stop All requires no target
+configuration — it always stops every running process.
 
 ### Run (`com.calebroseland.mmake.run`)
 
@@ -63,6 +64,15 @@ Sends `POST /v1/dismiss` with `{ "cellId": "<cellId>" }`.
 - Removes the target from the listener's process manager (clears it from the
   list). The button returns to idle state.
 - On failure: shows SD alert.
+
+### Stop All (`com.calebroseland.mmake.stopall`)
+
+Sends `POST /v1/stop-all` with no body.
+
+- Stops **every** running mmake process in one press — the Stream Deck
+  equivalent of Ctrl+X in the TUI.
+- No target configuration required; drop it on any key.
+- If mmake is not running or the call fails: shows SD alert.
 
 ---
 
@@ -131,6 +141,7 @@ envelopes, authentication, and identifier semantics.
 | `GET` | `/v1/favorites` | Live favorite enrichment |
 | `POST` | `/v1/run` | Start a target |
 | `POST` | `/v1/stop` | Stop a running target |
+| `POST` | `/v1/stop-all` | Stop all running targets |
 | `POST` | `/v1/dismiss` | Dismiss (remove) a target |
 | `GET` | `/v1/events` | SSE stream for live state updates |
 

@@ -22,6 +22,7 @@ func (l *Listener) handler() http.Handler {
 	mux.HandleFunc("GET /v1/favorites", l.handleFavorites)
 	mux.HandleFunc("POST /v1/run", l.handleRun)
 	mux.HandleFunc("POST /v1/stop", l.handleStop)
+	mux.HandleFunc("POST /v1/stop-all", l.handleStopAll)
 	mux.HandleFunc("POST /v1/dismiss", l.handleDismiss)
 	mux.HandleFunc("GET /v1/events", l.handleEvents)
 
@@ -126,6 +127,11 @@ func (l *Listener) handleStop(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (l *Listener) handleStopAll(w http.ResponseWriter, _ *http.Request) {
+	l.mgr.StopAll()
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 

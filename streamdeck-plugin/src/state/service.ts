@@ -104,6 +104,10 @@ export class MmakeService {
     return this.client.dismiss(cellId).catch(() => ({ ok: false }));
   }
 
+  stopAll(): Promise<{ ok: boolean; unavailable?: boolean }> {
+    return this.client.stopAll().catch(() => ({ ok: false }));
+  }
+
   // ── Private helpers ────────────────────────────────────────────────────────
 
   private openStream(handshake: import("../client/handshake.js").Handshake): void {

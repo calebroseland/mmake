@@ -434,7 +434,9 @@ func (m *Manager) StopAll() {
 	}
 
 	// Kill any remaining sessions
-	m.tmux.KillAllSessions()
+	if m.tmux != nil {
+		_ = m.tmux.KillAllSessions()
+	}
 }
 
 func (m *Manager) Get(id string) (*ManagedProcess, bool) {
