@@ -12,6 +12,7 @@
 import streamDeck, {
   action,
   SingletonAction,
+  type Action,
   type DidReceiveSettingsEvent,
   type KeyDownEvent,
   type KeyUpEvent,
@@ -24,14 +25,18 @@ import { buildFavoriteItems } from "../client/favoriteItems.js";
 import { GestureRecognizer } from "../gesture.js";
 import { service } from "../state/service.js";
 import { applyVisual } from "../visual.js";
-import { syncRegistration } from "./registration.js";
+import { clearRegistration, currentCellId, syncRegistration } from "./registration.js";
 
 type Settings = { cellId?: string; label?: string };
 
 @action({ UUID: "com.calebroseland.mmake.hybrid" })
 export class HybridAction extends SingletonAction<Settings> {
-  /** One GestureRecognizer per key context (Stream Deck context string). */
-  private readonly recognizers = new Map<string, GestureRecognizer>();
+  /**
+   * One GestureRecognizer per key context (Stream Deck context string).
+   * Maps contextId → { recognizer, stableAction }.
+   * We store the stable Action reference so showAlert targets the right key.
+   */
+  private readonly recognizers = new Map<string, { rec: GestureRecognizer; action: Action }>();
 
   // ── Property inspector ────────────────────────────────────────────────────
 
@@ -55,97 +60,100 @@ export class HybridAction extends SingletonAction<Settings> {
       if (ev.action.isKey()) await ev.action.setTitle(label ?? "Pick target");
       return;
     }
-    service.register(cellId, {
-      context: ev.action.id,
-      applyVisual: (s) => applyVisual(ev.action, s),
-    });
-    await service.ensureConnected();
+    syncRegistration(ev.action, (s) => applyVisual(ev.action, s), cellId);
   }
 
   override onDidReceiveSettings(ev: DidReceiveSettingsEvent<Settings>): void {
-    syncRegistration(ev.action, undefined, ev.payload.settings.cellId);
+    const { cellId, label } = ev.payload.settings;
+    // syncRegistration now owns prev→next tracking; it unregisters old + registers new.
+    syncRegistration(ev.action, (s) => applyVisual(ev.action, s), cellId);
+    if (!cellId && ev.action.isKey()) {
+      void ev.action.setTitle(label ?? "Pick target");
+    }
   }
 
   override onWillDisappear(ev: WillDisappearEvent<Settings>): void {
-    const { cellId } = ev.payload.settings;
-    if (cellId) service.unregister(cellId, ev.action.id);
+    clearRegistration(ev.action.id);
     this.disposeRecognizer(ev.action.id);
   }
 
   // ── Key events ────────────────────────────────────────────────────────────
 
   override onKeyDown(ev: KeyDownEvent<Settings>): void {
-    this.getOrCreateRecognizer(ev.action.id, ev.payload.settings).down();
+    // Guard: no target configured — don't start a gesture with no target.
+    if (!currentCellId(ev.action.id)) {
+      void ev.action.showAlert();
+      return;
+    }
+    this.getOrCreateRecognizer(ev.action.id, ev.action).down();
   }
 
   override onKeyUp(ev: KeyUpEvent<Settings>): void {
-    this.getOrCreateRecognizer(ev.action.id, ev.payload.settings).up();
+    this.getOrCreateRecognizer(ev.action.id, ev.action).up();
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────────
 
   private getOrCreateRecognizer(
     contextId: string,
-    settings: Settings,
+    stableAction: Action,
   ): GestureRecognizer {
     const existing = this.recognizers.get(contextId);
-    if (existing) return existing;
+    if (existing) return existing.rec;
 
     const rec = new GestureRecognizer({
       onGesture: (gesture) => {
-        void this.handleGesture(gesture, settings);
+        // Bug 1 fix: read the LIVE cellId at gesture time — not captured settings.
+        void this.handleGesture(gesture, contextId, stableAction);
       },
     });
-    this.recognizers.set(contextId, rec);
+    this.recognizers.set(contextId, { rec, action: stableAction });
     return rec;
   }
 
   private disposeRecognizer(contextId: string): void {
-    const rec = this.recognizers.get(contextId);
-    if (rec) {
-      rec.dispose();
+    const entry = this.recognizers.get(contextId);
+    if (entry) {
+      entry.rec.dispose();
       this.recognizers.delete(contextId);
     }
   }
 
   private async handleGesture(
     gesture: "single" | "double" | "hold",
-    settings: Settings,
+    contextId: string,
+    stableAction: Action,
   ): Promise<void> {
-    const cellId = settings.cellId;
+    // Always read the live cellId — it may have changed since the recognizer was created.
+    const cellId = currentCellId(contextId);
     if (!cellId) {
-      // No target configured — find any key action to show an alert on
-      for (const a of this.actions) {
-        if (a.isKey()) {
-          await a.showAlert();
-          break;
-        }
-      }
+      // No target configured — alert on the specific key that was pressed.
+      if (stableAction.isKey()) await stableAction.showAlert();
       return;
     }
 
     switch (gesture) {
       case "single": {
         const res = await service.run(cellId).catch(() => ({ ok: false }));
-        if (!res.ok) await this.showAlertOnAll();
+        if (!res.ok) {
+          if (stableAction.isKey()) await stableAction.showAlert();
+        }
         break;
       }
       case "double": {
         const res = await service.stop(cellId).catch(() => ({ ok: false }));
-        if (!res.ok) await this.showAlertOnAll();
+        if (!res.ok) {
+          if (stableAction.isKey()) await stableAction.showAlert();
+        }
         break;
       }
       case "hold": {
         const res = await service.dismiss(cellId).catch(() => ({ ok: false }));
-        if (!res.ok) await this.showAlertOnAll();
+        if (!res.ok) {
+          if (stableAction.isKey()) await stableAction.showAlert();
+        }
         break;
       }
-    }
-  }
-
-  private async showAlertOnAll(): Promise<void> {
-    for (const a of this.actions) {
-      if (a.isKey()) await a.showAlert();
     }
   }
 }

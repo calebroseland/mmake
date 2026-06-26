@@ -56,5 +56,6 @@ export class GestureRecognizer {
     clearTimeout(this.singleTimer);
     this.holdTimer = undefined;
     this.singleTimer = undefined;
+    this.holdFired = false;
   }
 }

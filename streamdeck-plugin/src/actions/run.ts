@@ -3,7 +3,7 @@ import type { JsonValue } from "@elgato/utils";
 import { buildFavoriteItems } from "../client/favoriteItems.js";
 import { service } from "../state/service.js";
 import { applyVisual } from "../visual.js";
-import { syncRegistration } from "./registration.js";
+import { clearRegistration, syncRegistration } from "./registration.js";
 
 type Settings = { cellId?: string; label?: string };
 
@@ -20,26 +20,24 @@ export class RunAction extends SingletonAction<Settings> {
   }
 
   override async onWillAppear(ev: WillAppearEvent<Settings>): Promise<void> {
-    const settings = ev.payload.settings;
-    const cellId = settings.cellId;
+    const { cellId, label } = ev.payload.settings;
     if (!cellId) {
-      if (ev.action.isKey()) await ev.action.setTitle(settings.label ?? "Pick target");
+      if (ev.action.isKey()) await ev.action.setTitle(label ?? "Pick target");
       return;
     }
-    service.register(cellId, {
-      context: ev.action.id,
-      applyVisual: (s) => applyVisual(ev.action, s),
-    });
-    await service.ensureConnected();
+    syncRegistration(ev.action, (s) => applyVisual(ev.action, s), cellId);
   }
 
   override onDidReceiveSettings(ev: DidReceiveSettingsEvent<Settings>): void {
-    syncRegistration(ev.action, undefined, ev.payload.settings.cellId);
+    const { cellId, label } = ev.payload.settings;
+    syncRegistration(ev.action, (s) => applyVisual(ev.action, s), cellId);
+    if (!cellId && ev.action.isKey()) {
+      void ev.action.setTitle(label ?? "Pick target");
+    }
   }
 
   override onWillDisappear(ev: WillDisappearEvent<Settings>): void {
-    const cellId = ev.payload.settings.cellId;
-    if (cellId) service.unregister(cellId, ev.action.id);
+    clearRegistration(ev.action.id);
   }
 
   override async onKeyDown(ev: KeyDownEvent<Settings>): Promise<void> {
