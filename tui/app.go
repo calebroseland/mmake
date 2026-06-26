@@ -197,11 +197,13 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// log tab, mirroring executeAtCursor's behavior on a TUI-initiated start so
 		// a remotely-launched target surfaces immediately. Idempotent for TUI
 		// starts, which already focused the tab synchronously.
-		a.focusedProc = msg.ProcessID
-		a.logPanel.SetProcess(msg.ProcessID)
-		a.logVisible = true
-		a.logPanel.SetSize(a.width, a.logPanelHeight())
-		a.focus = FocusLog
+		a.focusProcess(msg.ProcessID)
+		return a, nil
+
+	case process.FocusMsg:
+		// Focus the tab for an already-running process (e.g. Stream Deck Run pressed
+		// while the target is running) so the user can switch between running tabs.
+		a.focusProcess(msg.ProcessID)
 		return a, nil
 
 	case tea.MouseMsg:
@@ -775,6 +777,17 @@ func (a *App) cellAtCursor() (*model.Repo, GridCell) {
 	return &a.repos[a.cursorRow], dc
 }
 
+// focusProcess sets the log panel to show id's output and moves focus to the
+// log area. It is the single source of truth for this focus transition, shared
+// by executeAtCursor, the StartedMsg handler, and the FocusMsg handler.
+func (a *App) focusProcess(id string) {
+	a.focusedProc = id
+	a.logPanel.SetProcess(id)
+	a.logVisible = true
+	a.logPanel.SetSize(a.width, a.logPanelHeight())
+	a.focus = FocusLog
+}
+
 func (a *App) executeAtCursor() {
 	// Repo name selected — open a shell
 	if a.cursorCol == -1 {
@@ -792,11 +805,7 @@ func (a *App) executeAtCursor() {
 	// If already running, open log instead
 	state := a.procMgr.ProcessState(id)
 	if state == model.ProcessRunning {
-		a.focusedProc = id
-		a.logPanel.SetProcess(id)
-		a.logVisible = true
-		a.logPanel.SetSize(a.width, a.logPanelHeight())
-		a.focus = FocusLog
+		a.focusProcess(id)
 		return
 	}
 
@@ -807,11 +816,7 @@ func (a *App) executeAtCursor() {
 	}
 
 	// Open log panel
-	a.focusedProc = id
-	a.logPanel.SetProcess(id)
-	a.logVisible = true
-	a.logPanel.SetSize(a.width, a.logPanelHeight())
-	a.focus = FocusLog
+	a.focusProcess(id)
 }
 
 // openShellForRepo starts an interactive shell session for the repo at the cursor.

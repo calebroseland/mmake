@@ -59,6 +59,16 @@ func TestCancelUnsubscribes(t *testing.T) {
 	}
 }
 
+// TestRequestFocusNilProgramNoPanic verifies that RequestFocus is a no-op (and
+// does not panic) when the manager was constructed without a TUI program.
+func TestRequestFocusNilProgramNoPanic(t *testing.T) {
+	m := NewManager(nil) // nil TmuxClient + nil program
+	// Must not panic — the goroutine path is guarded by a nil check.
+	m.RequestFocus("server:run-server")
+	// Give the goroutine (if any were erroneously spawned) time to settle.
+	time.Sleep(20 * time.Millisecond)
+}
+
 // TestEmitCancelRaceNoPanic exercises the race between emit (sending on
 // subscriber channels) and cancel (closing subscriber channels).  Under the
 // old snapshot-then-send-outside-lock implementation this panics with

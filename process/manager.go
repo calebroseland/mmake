@@ -34,6 +34,23 @@ type StateChange struct {
 // listener-originated starts render without waiting for a poll tick.
 type StartedMsg struct{ ProcessID string }
 
+// FocusMsg is sent to the TUI program to focus a process's log tab without
+// starting or restarting it. Used by the listener when Run is pressed for an
+// already-running process so the user can switch tabs via Stream Deck buttons.
+type FocusMsg struct{ ProcessID string }
+
+// RequestFocus sends FocusMsg for id to the TUI program. Nil-safe: if no
+// program is set (headless mode), the call is a no-op. The send is dispatched
+// from a goroutine to keep the caller's goroutine unblocked.
+func (m *Manager) RequestFocus(id string) {
+	m.mu.RLock()
+	program := m.program
+	m.mu.RUnlock()
+	if program != nil {
+		go program.Send(FocusMsg{ProcessID: id})
+	}
+}
+
 type ManagedProcess struct {
 	Info        model.Process
 	SessionName string // tmux session name

@@ -211,6 +211,9 @@ func (l *Listener) favorites() []FavoriteDTO {
 
 // runByCellID resolves a cellID and starts the corresponding process.
 // If the process is already running, errAlreadyRunning is returned.
+// In both the fresh-start and already-running cases, RequestFocus is called so
+// the TUI focuses the target's log tab — letting the user switch between
+// running tabs by pressing Run buttons (e.g. on a Stream Deck).
 // The "already running" detection is a string match on the error from
 // process.Manager.Start — Manager exposes no sentinel for this condition.
 func (l *Listener) runByCellID(cellID string) error {
@@ -218,14 +221,20 @@ func (l *Listener) runByCellID(cellID string) error {
 	if err != nil {
 		return err
 	}
+	pid := l.processID(repo.Name, target)
 	if err := l.mgr.Start(repo, target, isNpm); err != nil {
 		// Manager returns "<id> is already running" — string-match because
 		// process.Manager exposes no sentinel error for this condition.
 		if strings.Contains(err.Error(), "already running") {
+			l.mgr.RequestFocus(pid)
 			return errAlreadyRunning
 		}
 		return err
 	}
+	// Fresh start: StartedMsg handles the focus via startProcess, but
+	// RequestFocus here is harmless and keeps the call site symmetric.
+	// For the already-running path above, this is the sole focus trigger.
+	l.mgr.RequestFocus(pid)
 	return nil
 }
 
